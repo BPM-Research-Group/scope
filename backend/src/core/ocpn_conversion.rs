@@ -16,7 +16,18 @@ use uuid::Uuid;
 pub enum ConvertOcptToOcpnError {
     InvalidOcpt,
     UnsupportedIdentityRelations,
-    MalformedLoop { child_count: usize },
+    MalformedLoop {
+        child_count: usize,
+    },
+    /// Ordinary process-tree projection cannot preserve a finite loop limit.
+    UnsupportedLoopBound {
+        bound: u32,
+    },
+    /// Divergence, convergence, or deficiency was declared for an unrelated object type.
+    InconsistentLeafAnnotations {
+        activity: String,
+        object_type: String,
+    },
     InvalidProjectedProcessTree,
     InvalidGeneratedOcpn,
 }
@@ -31,9 +42,22 @@ impl fmt::Display for ConvertOcptToOcpnError {
             Self::MalformedLoop { child_count } => {
                 write!(
                     f,
-                    "OCPT loop operators must have exactly two children, found {child_count}"
+                    "OCPT loop operators must have at least two children, found {child_count}"
                 )
             }
+            Self::UnsupportedLoopBound { bound } => {
+                write!(
+                    f,
+                    "Unsupported OCPT loop bound {bound}; refusing to drop the bound"
+                )
+            }
+            Self::InconsistentLeafAnnotations {
+                activity,
+                object_type,
+            } => write!(
+                f,
+                "Inconsistent OCPT leaf annotation: activity '{activity}' marks unrelated object type '{object_type}'"
+            ),
             Self::InvalidProjectedProcessTree => {
                 f.write_str("Projected process tree is invalid and cannot be converted")
             }
@@ -85,12 +109,37 @@ impl OcpnIdAllocator {
     }
 }
 
+/// Projects an OCPT onto one accepting Petri net per object type and merges transitions
+/// that represent the same activity leaf.
+///
+/// The projection follows the object-centric process tree language in Section III.B of
+/// van Detten, Schumacher and Leemans, ICPM 2024. Remaining restrictions:
+///
+/// - `Loop(Some(bound))` is rejected. The ordinary process-tree translation only has
+///   unrestricted loops, so a finite limit is never dropped silently.
+/// - Identity-relation wrappers are rejected at every depth, including inside a subtree
+///   that would otherwise collapse to a divergence flower.
+/// - A fully divergent subtree becomes a flower: any order and any number of repetitions
+///   of its related activities, including zero.
+/// - Activities with no related object type, and deficiency variants whose participating
+///   type set is empty, stay in the net as transitions without places. Enclosing
+///   operators do not limit how often those transitions fire.
+/// - Exclusive branches that do not share an activity leaf are not synchronized across
+///   object types. Each type can take or skip the branch that does not mention it.
+/// - Distinct leaves that reuse one visible label are merged into one transition. The
+///   supported source contract is one leaf per visible label; deficiency variants of a
+///   single leaf are the exception and stay separate.
+/// - Adjacent divergent regions of a sequence interleave when everything between them is
+///   skipped for the object. Regions inside concurrency branches, loop bodies, and loop
+///   redo branches never interleave with regions outside them.
 pub fn convert_ocpt_to_ocpn(ocpt: &OCPT) -> Result<OCPN, ConvertOcptToOcpnError> {
     if !ocpt.is_valid() {
         return Err(ConvertOcptToOcpnError::InvalidOcpt);
     }
+    validate_ocpt_for_conversion(&ocpt.root)?;
 
     let metadata = LeafMetadataIndex::from_ocpt(ocpt);
+    let variants = activity_variants(ocpt);
     let mut merged = OCPN {
         name: "ocpt".to_string(),
         places: Vec::new(),
@@ -101,15 +150,11 @@ pub fn convert_ocpt_to_ocpn(ocpt: &OCPT) -> Result<OCPN, ConvertOcptToOcpnError>
     };
 
     let mut id_allocator = OcpnIdAllocator::default();
-    let mut visible_transition_ids: BTreeMap<String, OCPNId> = BTreeMap::new();
+    let mut visible_transition_ids: BTreeMap<(String, String), OCPNId> = BTreeMap::new();
 
     for object_type in &metadata.all_object_types {
-        let projected = project_ocpt_for_object_type(&ocpt.root, object_type, &metadata)?;
-        if !projected.is_valid() {
-            return Err(ConvertOcptToOcpnError::InvalidProjectedProcessTree);
-        }
-
-        let petri_net = process_tree_to_petri_net(&projected);
+        let behavior = project_behavior(&ocpt.root, object_type, &metadata)?;
+        let petri_net = behavior_to_petri_net(&behavior)?;
         let bundle = OCPNPetriNet::from_petri_net(petri_net.clone());
         let convergent_activities = collect_convergent_activities(ocpt, object_type);
 
@@ -119,11 +164,20 @@ pub fn convert_ocpt_to_ocpn(ocpt: &OCPT) -> Result<OCPN, ConvertOcptToOcpnError>
             &petri_net,
             &bundle,
             &convergent_activities,
+            &variants,
             &mut id_allocator,
             &mut visible_transition_ids,
         );
         merged.nets.insert(object_type.clone(), bundle);
     }
+
+    add_unconstrained_transitions(
+        &mut merged,
+        &variants,
+        &objectless_activities(ocpt),
+        &mut id_allocator,
+        &mut visible_transition_ids,
+    );
 
     let merged = merged.normalize();
     if !merged.is_valid() {
@@ -132,151 +186,110 @@ pub fn convert_ocpt_to_ocpn(ocpt: &OCPT) -> Result<OCPN, ConvertOcptToOcpnError>
     Ok(merged)
 }
 
-fn project_ocpt_for_object_type(
-    node: &OCPTNode,
-    object_type: &str,
-    metadata: &LeafMetadataIndex,
-) -> Result<ProcessTree, ConvertOcptToOcpnError> {
+fn validate_ocpt_for_conversion(node: &OCPTNode) -> Result<(), ConvertOcptToOcpnError> {
     match node {
-        OCPTNode::Leaf(leaf) => match &leaf.activity_label {
-            OCPTLeafLabel::Tau => Ok(tau_tree()),
-            OCPTLeafLabel::Activity(activity) => {
-                if leaf.related_ob_types.contains(object_type) {
-                    Ok(activity_tree(activity))
-                } else {
-                    Ok(tau_tree())
+        OCPTNode::Leaf(leaf) => {
+            let activity = match &leaf.activity_label {
+                OCPTLeafLabel::Activity(activity) => activity.clone(),
+                OCPTLeafLabel::Tau => "tau".to_string(),
+            };
+            for object_type in leaf
+                .divergent_ob_types
+                .iter()
+                .chain(leaf.convergent_ob_types.iter())
+                .chain(leaf.deficient_ob_types.iter())
+            {
+                if !leaf.related_ob_types.contains(object_type) {
+                    return Err(ConvertOcptToOcpnError::InconsistentLeafAnnotations {
+                        activity,
+                        object_type: object_type.clone(),
+                    });
                 }
             }
-        },
+            Ok(())
+        }
         OCPTNode::Operator(op) => {
             match &op.operator_type {
                 OCPTOperatorType::IdentityRelation(_) => {
                     return Err(ConvertOcptToOcpnError::UnsupportedIdentityRelations);
                 }
-                OCPTOperatorType::Loop(_) if op.children.len() != 2 => {
+                OCPTOperatorType::Loop(Some(bound)) => {
+                    return Err(ConvertOcptToOcpnError::UnsupportedLoopBound { bound: *bound });
+                }
+                OCPTOperatorType::Loop(None) if op.children.len() < 2 => {
                     return Err(ConvertOcptToOcpnError::MalformedLoop {
                         child_count: op.children.len(),
                     });
                 }
                 _ => {}
             }
-
-            if op.children.len() == 1 {
-                return project_ocpt_for_object_type(&op.children[0], object_type, metadata);
+            for child in &op.children {
+                validate_ocpt_for_conversion(child)?;
             }
+            Ok(())
+        }
+    }
+}
 
-            let related_activities =
-                subtree_related_visible_activities(node, object_type, metadata);
-            if related_activities.is_empty() {
-                return Ok(tau_tree());
-            }
+#[derive(Debug, Clone)]
+enum Behavior {
+    Empty,
+    Flower(BTreeSet<String>),
+    Activity(String),
+    Optional(Box<Behavior>),
+    Choice(Vec<Behavior>),
+    Seq(Vec<Behavior>),
+    Conc(Vec<Behavior>),
+    Loop(Box<Behavior>, Box<Behavior>),
+}
 
-            if is_fully_divergent_subtree(node, object_type, metadata) {
-                return Ok(divergence_loop_tree(&related_activities));
-            }
-
-            match &op.operator_type {
-                OCPTOperatorType::Concurrency => Ok(operator_tree(
-                    OperatorType::Concurrency,
-                    op.children
-                        .iter()
-                        .map(|child| project_ocpt_for_object_type(child, object_type, metadata))
-                        .collect::<Result<Vec<_>, _>>()?,
-                )),
-                OCPTOperatorType::Loop(_) => Ok(operator_tree(
-                    OperatorType::Loop,
-                    op.children
-                        .iter()
-                        .map(|child| project_ocpt_for_object_type(child, object_type, metadata))
-                        .collect::<Result<Vec<_>, _>>()?,
-                )),
-                OCPTOperatorType::Sequence => {
-                    let mut children = Vec::new();
-                    let mut index = 0;
-                    while index < op.children.len() {
-                        let child = &op.children[index];
-                        if is_fully_divergent_subtree(child, object_type, metadata) {
-                            let mut div_activities =
-                                subtree_related_visible_activities(child, object_type, metadata);
-                            index += 1;
-                            while index < op.children.len()
-                                && is_fully_divergent_subtree(
-                                    &op.children[index],
-                                    object_type,
-                                    metadata,
-                                )
-                            {
-                                div_activities.extend(subtree_related_visible_activities(
-                                    &op.children[index],
-                                    object_type,
-                                    metadata,
-                                ));
-                                index += 1;
-                            }
-                            children.push(divergence_loop_tree(&div_activities));
-                            continue;
-                        }
-
-                        children.push(project_ocpt_for_object_type(child, object_type, metadata)?);
-                        index += 1;
-                    }
-
-                    Ok(operator_tree(OperatorType::Sequence, children))
+fn project_behavior(
+    node: &OCPTNode,
+    object_type: &str,
+    metadata: &LeafMetadataIndex,
+) -> Result<Behavior, ConvertOcptToOcpnError> {
+    match node {
+        OCPTNode::Leaf(leaf) => match &leaf.activity_label {
+            OCPTLeafLabel::Tau => Ok(Behavior::Empty),
+            OCPTLeafLabel::Activity(activity) => {
+                if !leaf.related_ob_types.contains(object_type) {
+                    return Ok(Behavior::Empty);
                 }
-                OCPTOperatorType::ExclusiveChoice => {
-                    let diverging_indices: Vec<usize> = op
-                        .children
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(index, child)| {
-                            if is_fully_divergent_subtree(child, object_type, metadata) {
-                                Some(index)
-                            } else {
-                                None
-                            }
-                        })
-                        .collect();
-                    let non_diverging_indices: Vec<usize> = op
-                        .children
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(index, child)| {
-                            let child_related =
-                                subtree_related_visible_activities(child, object_type, metadata);
-                            if !child_related.is_empty() && !diverging_indices.contains(&index) {
-                                Some(index)
-                            } else {
-                                None
-                            }
-                        })
-                        .collect();
-
-                    let mut children = Vec::new();
-                    let div_activities: BTreeSet<String> = diverging_indices
-                        .iter()
-                        .flat_map(|index| {
-                            subtree_related_visible_activities(
-                                &op.children[*index],
-                                object_type,
-                                metadata,
-                            )
-                        })
-                        .collect();
-                    if !div_activities.is_empty() {
-                        children.push(divergence_loop_tree(&div_activities));
-                    }
-                    for index in non_diverging_indices {
-                        children.push(project_ocpt_for_object_type(
-                            &op.children[index],
-                            object_type,
-                            metadata,
-                        )?);
-                    }
-                    if has_optional_tau_child(op.children.as_slice()) {
-                        children.push(tau_tree());
-                    }
-
-                    Ok(operator_tree(OperatorType::ExclusiveChoice, children))
+                if leaf.divergent_ob_types.contains(object_type) {
+                    return Ok(Behavior::Flower(BTreeSet::from([activity.clone()])));
+                }
+                let activity = Behavior::Activity(activity.clone());
+                if leaf.deficient_ob_types.contains(object_type) {
+                    Ok(Behavior::Optional(Box::new(activity)))
+                } else {
+                    Ok(activity)
+                }
+            }
+        },
+        OCPTNode::Operator(op) => {
+            if is_fully_divergent_subtree(node, object_type, metadata) {
+                return Ok(Behavior::Flower(subtree_related_visible_activities(
+                    node,
+                    object_type,
+                    metadata,
+                )));
+            }
+            if subtree_related_visible_activities(node, object_type, metadata).is_empty() {
+                return Ok(Behavior::Empty);
+            }
+            let children = op
+                .children
+                .iter()
+                .map(|child| project_behavior(child, object_type, metadata))
+                .collect::<Result<Vec<_>, _>>()?;
+            match &op.operator_type {
+                OCPTOperatorType::Sequence => Ok(seq_behavior(children)),
+                OCPTOperatorType::ExclusiveChoice => Ok(choice_behavior(children)),
+                OCPTOperatorType::Concurrency => Ok(conc_behavior(children)),
+                OCPTOperatorType::Loop(_) => {
+                    let mut children = children;
+                    let body = children.remove(0);
+                    Ok(loop_behavior(body, choice_behavior(children)))
                 }
                 OCPTOperatorType::IdentityRelation(_) => {
                     Err(ConvertOcptToOcpnError::UnsupportedIdentityRelations)
@@ -284,6 +297,480 @@ fn project_ocpt_for_object_type(
             }
         }
     }
+}
+
+fn allows_empty(behavior: &Behavior) -> bool {
+    match behavior {
+        Behavior::Empty | Behavior::Flower(_) | Behavior::Optional(_) => true,
+        Behavior::Activity(_) => false,
+        Behavior::Choice(items) | Behavior::Seq(items) | Behavior::Conc(items) => match behavior {
+            Behavior::Choice(_) => items.iter().any(allows_empty),
+            _ => items.iter().all(allows_empty),
+        },
+        Behavior::Loop(body, _) => allows_empty(body),
+    }
+}
+
+fn seq_behavior(items: Vec<Behavior>) -> Behavior {
+    let items = flatten_seq(items);
+    match items.len() {
+        0 => Behavior::Empty,
+        1 => items.into_iter().next().unwrap(),
+        _ => Behavior::Seq(items),
+    }
+}
+
+fn flatten_seq(items: Vec<Behavior>) -> Vec<Behavior> {
+    let mut flat = Vec::new();
+    for item in items {
+        match item {
+            Behavior::Empty => {}
+            Behavior::Seq(inner) => flat.extend(flatten_seq(inner)),
+            other => flat.push(other),
+        }
+    }
+    let mut merged = Vec::new();
+    for item in flat {
+        if let Behavior::Flower(activities) = &item
+            && let Some(Behavior::Flower(previous)) = merged.last_mut()
+        {
+            previous.extend(activities.iter().cloned());
+            continue;
+        }
+        merged.push(item);
+    }
+    merged
+}
+
+fn choice_behavior(items: Vec<Behavior>) -> Behavior {
+    let mut flat = Vec::new();
+    for item in items {
+        match item {
+            Behavior::Choice(inner) => flat.extend(inner),
+            other => flat.push(other),
+        }
+    }
+    let had_empty = flat.iter().any(|item| matches!(item, Behavior::Empty));
+    let mut meaningful: Vec<Behavior> = flat
+        .into_iter()
+        .filter(|item| !matches!(item, Behavior::Empty))
+        .collect();
+    if meaningful.is_empty() {
+        return Behavior::Empty;
+    }
+    if had_empty && !meaningful.iter().any(allows_empty) {
+        if meaningful.len() == 1 {
+            return Behavior::Optional(Box::new(meaningful.remove(0)));
+        }
+        meaningful.push(Behavior::Empty);
+    }
+    if meaningful.len() == 1 {
+        meaningful.remove(0)
+    } else {
+        Behavior::Choice(meaningful)
+    }
+}
+
+fn conc_behavior(items: Vec<Behavior>) -> Behavior {
+    let items: Vec<Behavior> = items
+        .into_iter()
+        .filter(|item| !matches!(item, Behavior::Empty))
+        .collect();
+    if items.is_empty() {
+        Behavior::Empty
+    } else if items.iter().all(|item| matches!(item, Behavior::Flower(_))) {
+        let mut activities = BTreeSet::new();
+        for item in items {
+            if let Behavior::Flower(item_activities) = item {
+                activities.extend(item_activities);
+            }
+        }
+        Behavior::Flower(activities)
+    } else if items.len() == 1 {
+        items.into_iter().next().unwrap()
+    } else {
+        Behavior::Conc(items)
+    }
+}
+
+fn loop_behavior(body: Behavior, redo: Behavior) -> Behavior {
+    let body_activities = match &body {
+        Behavior::Flower(activities) => Some(activities.clone()),
+        Behavior::Empty => Some(BTreeSet::new()),
+        _ => None,
+    };
+    if let Some(mut activities) = body_activities {
+        if matches!(redo, Behavior::Empty) {
+            return if activities.is_empty() {
+                Behavior::Empty
+            } else {
+                Behavior::Flower(activities)
+            };
+        }
+        if let Some(redo_activities) = visible_activity_set(&redo) {
+            activities.extend(redo_activities);
+            return if activities.is_empty() {
+                Behavior::Empty
+            } else {
+                Behavior::Flower(activities)
+            };
+        }
+    }
+    Behavior::Loop(Box::new(body), Box::new(redo))
+}
+
+fn visible_activity_set(behavior: &Behavior) -> Option<BTreeSet<String>> {
+    match behavior {
+        Behavior::Activity(label) => Some(BTreeSet::from([label.clone()])),
+        Behavior::Flower(activities) => Some(activities.clone()),
+        Behavior::Choice(items) if !items.is_empty() => {
+            let mut activities = BTreeSet::new();
+            for item in items {
+                activities.extend(visible_activity_set(item)?);
+            }
+            Some(activities)
+        }
+        _ => None,
+    }
+}
+
+fn materialize(behavior: &Behavior) -> ProcessTree {
+    match behavior {
+        Behavior::Empty => tau_tree(),
+        Behavior::Flower(activities) => {
+            if activities.is_empty() {
+                tau_tree()
+            } else {
+                divergence_loop_tree(activities)
+            }
+        }
+        Behavior::Activity(label) => activity_tree(label),
+        Behavior::Optional(inner) => operator_tree(
+            OperatorType::ExclusiveChoice,
+            vec![materialize(inner), tau_tree()],
+        ),
+        Behavior::Choice(items) => {
+            let mut children = Vec::new();
+            let mut add_tau = false;
+            for item in items {
+                match item {
+                    Behavior::Empty => add_tau = true,
+                    other => children.push(materialize(other)),
+                }
+            }
+            if add_tau {
+                children.push(tau_tree());
+            }
+            match children.len() {
+                0 => tau_tree(),
+                1 => children.remove(0),
+                _ => operator_tree(OperatorType::ExclusiveChoice, children),
+            }
+        }
+        Behavior::Seq(items) | Behavior::Conc(items) => {
+            let operator = if matches!(behavior, Behavior::Seq(_)) {
+                OperatorType::Sequence
+            } else {
+                OperatorType::Concurrency
+            };
+            let children: Vec<ProcessTree> = items.iter().map(materialize).collect();
+            match children.len() {
+                0 => tau_tree(),
+                1 => children.into_iter().next().unwrap(),
+                _ => operator_tree(operator, children),
+            }
+        }
+        Behavior::Loop(body, redo) => operator_tree(
+            OperatorType::Loop,
+            vec![materialize(body), materialize(redo)],
+        ),
+    }
+}
+
+/// Builds the accepting Petri net of one object type. Behavior in which a divergent region
+/// can stay open across a skipped sequence item is not block-structured, so it is built
+/// directly; everything else goes through the process-tree translation.
+fn behavior_to_petri_net(behavior: &Behavior) -> Result<PetriNet, ConvertOcptToOcpnError> {
+    if has_open_region(behavior, false) {
+        return Ok(OpenRegionNetBuilder::build(behavior));
+    }
+    let tree = materialize(behavior);
+    if !tree.is_valid() {
+        return Err(ConvertOcptToOcpnError::InvalidProjectedProcessTree);
+    }
+    Ok(process_tree_to_petri_net(&tree))
+}
+
+/// Returns whether a divergent region in `behavior` can be followed by another divergent
+/// region with only skippable items in between. `merge_ahead` states whether the
+/// continuation after `behavior` can start with a divergent region.
+fn has_open_region(behavior: &Behavior, merge_ahead: bool) -> bool {
+    match behavior {
+        Behavior::Flower(_) => merge_ahead,
+        Behavior::Optional(inner) => has_open_region(inner, merge_ahead),
+        Behavior::Choice(items) => items.iter().any(|item| has_open_region(item, merge_ahead)),
+        Behavior::Seq(items) => items.iter().enumerate().any(|(index, item)| {
+            has_open_region(item, reaches_region(&items[index + 1..], merge_ahead))
+        }),
+        Behavior::Conc(items) => items.iter().any(|item| has_open_region(item, false)),
+        Behavior::Loop(body, redo) => has_open_region(body, false) || has_open_region(redo, false),
+        Behavior::Empty | Behavior::Activity(_) => false,
+    }
+}
+
+fn reaches_region(items: &[Behavior], merge_ahead: bool) -> bool {
+    for item in items {
+        if starts_with_region(item) {
+            return true;
+        }
+        if !allows_empty(item) {
+            return false;
+        }
+    }
+    merge_ahead
+}
+
+fn starts_with_region(behavior: &Behavior) -> bool {
+    match behavior {
+        Behavior::Flower(_) => true,
+        Behavior::Optional(inner) => starts_with_region(inner),
+        Behavior::Choice(items) => items.iter().any(starts_with_region),
+        Behavior::Seq(items) => reaches_region(items, false),
+        Behavior::Empty | Behavior::Activity(_) | Behavior::Conc(_) | Behavior::Loop(..) => false,
+    }
+}
+
+/// Builds a net in which every activity has exactly one transition, so the projections of
+/// one leaf still synchronize across object types and convergent objects can share an
+/// event.
+///
+/// The activities of a divergent region loop on the region place. A region that can merge
+/// with a later one stays open: control moves on at once, and closing the region later puts
+/// a token into a pending place. The next participating event, the next concurrency or
+/// loop block, and the end of the enclosing context all consume that token, so every open
+/// region is closed before them. Concurrency branches, loop bodies, and redo branches are
+/// separate contexts.
+struct OpenRegionNetBuilder {
+    net: PetriNet,
+}
+
+impl OpenRegionNetBuilder {
+    fn build(behavior: &Behavior) -> PetriNet {
+        let mut builder = Self {
+            net: PetriNet::new(),
+        };
+        let source = builder.place();
+        let sink = builder.compile_context(behavior, source);
+        let mut net = builder.net;
+        net.initial_marking = Some(Marking::from([(source, 1_u64)]));
+        net.final_markings = Some(vec![Marking::from([(sink, 1_u64)])]);
+        apply_simple_reduction(&mut net);
+        remove_non_terminal_places(&mut net);
+        net
+    }
+
+    fn place(&mut self) -> PlaceID {
+        self.net.add_place(Some(Uuid::new_v4()))
+    }
+
+    fn transition(&mut self, label: Option<&str>, inputs: &[PlaceID], outputs: &[PlaceID]) {
+        let transition = self
+            .net
+            .add_transition(label.map(str::to_string), Some(Uuid::new_v4()));
+        for place in inputs {
+            add_arc(
+                &mut self.net,
+                ArcType::place_to_transition(*place, transition),
+            );
+        }
+        for place in outputs {
+            add_arc(
+                &mut self.net,
+                ArcType::transition_to_place(transition, *place),
+            );
+        }
+    }
+
+    fn silent(&mut self, inputs: &[PlaceID], outputs: &[PlaceID]) {
+        self.transition(None, inputs, outputs);
+    }
+
+    /// Compiles `behavior` so that no region opened outside stays open inside it and no
+    /// region it opens stays open past its end.
+    fn compile_context(&mut self, behavior: &Behavior, start: PlaceID) -> PlaceID {
+        match self.compile(behavior, start, None, false) {
+            (end, Some(pending)) => {
+                let closed = self.place();
+                self.silent(&[end, pending], &[closed]);
+                closed
+            }
+            (end, None) => end,
+        }
+    }
+
+    /// Compiles `behavior` from a control token in `start`. `pending` receives a token once
+    /// all regions opened earlier are closed. Returns the place that receives control
+    /// afterwards and the pending place handed to the continuation.
+    fn compile(
+        &mut self,
+        behavior: &Behavior,
+        start: PlaceID,
+        pending: Option<PlaceID>,
+        merge_ahead: bool,
+    ) -> (PlaceID, Option<PlaceID>) {
+        match behavior {
+            Behavior::Empty => (start, pending),
+            Behavior::Activity(label) => {
+                let end = self.place();
+                self.transition(Some(label), &with_pending(start, pending), &[end]);
+                (end, None)
+            }
+            Behavior::Flower(activities) => {
+                let region = self.place();
+                for activity in activities {
+                    self.transition(Some(activity), &[region], &[region]);
+                }
+                let end = self.place();
+                if merge_ahead {
+                    let closed = self.place();
+                    self.silent(&[start], &[end, region]);
+                    self.silent(&with_pending(region, pending), &[closed]);
+                    (end, Some(closed))
+                } else {
+                    self.silent(&[start], &[region]);
+                    self.silent(&with_pending(region, pending), &[end]);
+                    (end, None)
+                }
+            }
+            Behavior::Optional(inner) => self.compile_choice(
+                &[inner.as_ref(), &Behavior::Empty],
+                start,
+                pending,
+                merge_ahead,
+                false,
+            ),
+            Behavior::Choice(items) => {
+                let branches: Vec<&Behavior> = items.iter().collect();
+                self.compile_choice(&branches, start, pending, merge_ahead, false)
+            }
+            Behavior::Seq(items) => {
+                let mut current = (start, pending);
+                for (index, item) in items.iter().enumerate() {
+                    let ahead = reaches_region(&items[index + 1..], merge_ahead);
+                    current = self.compile(item, current.0, current.1, ahead);
+                }
+                current
+            }
+            Behavior::Conc(_) | Behavior::Loop(..) => {
+                if pending.is_some() && allows_empty(behavior) {
+                    // A block that produces no event for the object must not separate the
+                    // regions around it.
+                    self.compile_choice(
+                        &[behavior, &Behavior::Empty],
+                        start,
+                        pending,
+                        merge_ahead,
+                        true,
+                    )
+                } else {
+                    self.compile_block(behavior, start, pending)
+                }
+            }
+        }
+    }
+
+    fn compile_choice(
+        &mut self,
+        branches: &[&Behavior],
+        start: PlaceID,
+        pending: Option<PlaceID>,
+        merge_ahead: bool,
+        raw_blocks: bool,
+    ) -> (PlaceID, Option<PlaceID>) {
+        let mut outcomes = Vec::new();
+        for branch in branches {
+            let (branch_end, branch_pending) = match branch {
+                Behavior::Conc(_) | Behavior::Loop(..) if raw_blocks => {
+                    self.compile_block(branch, start, pending)
+                }
+                _ => self.compile(branch, start, pending, merge_ahead),
+            };
+            let branch_end = if branch_end == start {
+                let end = self.place();
+                self.silent(&[start], &[end]);
+                end
+            } else {
+                branch_end
+            };
+            outcomes.push((branch_end, branch_pending));
+        }
+
+        let end = self.place();
+        if outcomes
+            .iter()
+            .all(|(_, branch_pending)| branch_pending.is_none())
+        {
+            for (branch_end, _) in outcomes {
+                self.silent(&[branch_end], &[end]);
+            }
+            return (end, None);
+        }
+
+        // The pending place of an untouched branch can be shared with other branches, so
+        // only a guard produced by leaving this branch may forward its token.
+        let closed = self.place();
+        for (branch_end, branch_pending) in outcomes {
+            match branch_pending {
+                None => self.silent(&[branch_end], &[end, closed]),
+                Some(branch_pending) => {
+                    let guard = self.place();
+                    self.silent(&[branch_end], &[end, guard]);
+                    self.silent(&[branch_pending, guard], &[closed]);
+                }
+            }
+        }
+        (end, Some(closed))
+    }
+
+    /// Compiles a concurrency or loop block. It waits for the regions opened before it,
+    /// and its children are contexts of their own.
+    fn compile_block(
+        &mut self,
+        behavior: &Behavior,
+        start: PlaceID,
+        pending: Option<PlaceID>,
+    ) -> (PlaceID, Option<PlaceID>) {
+        let entry = with_pending(start, pending);
+        let end = self.place();
+        match behavior {
+            Behavior::Loop(body, redo) => {
+                let body_start = self.place();
+                self.silent(&entry, &[body_start]);
+                let body_end = self.compile_context(body, body_start);
+                self.silent(&[body_end], &[end]);
+                let redo_end = self.compile_context(redo, body_end);
+                self.silent(&[redo_end], &[body_start]);
+            }
+            Behavior::Conc(items) => {
+                let starts: Vec<PlaceID> = items.iter().map(|_| self.place()).collect();
+                self.silent(&entry, &starts);
+                let ends: Vec<PlaceID> = items
+                    .iter()
+                    .zip(&starts)
+                    .map(|(item, item_start)| self.compile_context(item, *item_start))
+                    .collect();
+                self.silent(&ends, &[end]);
+            }
+            other => return self.compile(other, start, pending, false),
+        }
+        (end, None)
+    }
+}
+
+fn with_pending(place: PlaceID, pending: Option<PlaceID>) -> Vec<PlaceID> {
+    let mut places = vec![place];
+    places.extend(pending);
+    places
 }
 
 fn process_tree_to_petri_net(tree: &ProcessTree) -> PetriNet {
@@ -881,14 +1368,156 @@ fn remove_non_terminal_places(net: &mut PetriNet) {
     }
 }
 
+struct ActivityVariant {
+    tag: String,
+    types: BTreeSet<String>,
+}
+
+type RelatedAndDeficientTypes = (BTreeSet<String>, BTreeSet<String>);
+
+fn activity_variants(ocpt: &OCPT) -> BTreeMap<String, Vec<ActivityVariant>> {
+    let mut grouped: BTreeMap<String, Vec<RelatedAndDeficientTypes>> = BTreeMap::new();
+    for leaf in ocpt.find_all_leaves() {
+        let OCPTLeafLabel::Activity(label) = &leaf.activity_label else {
+            continue;
+        };
+        if leaf.related_ob_types.is_empty() {
+            continue;
+        }
+        grouped.entry(label.clone()).or_default().push((
+            leaf.related_ob_types.iter().cloned().collect(),
+            leaf.deficient_ob_types.iter().cloned().collect(),
+        ));
+    }
+
+    grouped
+        .into_iter()
+        .map(|(label, leaves)| {
+            let variants = if leaves.len() == 1 && !leaves[0].1.is_empty() {
+                let (related, deficient) = &leaves[0];
+                let mut deficient: Vec<String> = deficient.iter().cloned().collect();
+                deficient.sort();
+                let mandatory: BTreeSet<String> = related
+                    .difference(&deficient.iter().cloned().collect())
+                    .cloned()
+                    .collect();
+                (0..(1usize << deficient.len()))
+                    .map(|mask| {
+                        let mut types = mandatory.clone();
+                        let mut omitted = Vec::new();
+                        for (index, object_type) in deficient.iter().enumerate() {
+                            if mask & (1usize << index) == 0 {
+                                omitted.push(object_type.clone());
+                            } else {
+                                types.insert(object_type.clone());
+                            }
+                        }
+                        ActivityVariant {
+                            tag: if omitted.is_empty() {
+                                String::new()
+                            } else {
+                                format!("omit:{}", omitted.join(","))
+                            },
+                            types,
+                        }
+                    })
+                    .collect()
+            } else {
+                let mut types = BTreeSet::new();
+                for (related, _) in &leaves {
+                    types.extend(related.iter().cloned());
+                }
+                vec![ActivityVariant {
+                    tag: String::new(),
+                    types,
+                }]
+            };
+            (label, variants)
+        })
+        .collect()
+}
+
+fn objectless_activities(ocpt: &OCPT) -> Vec<String> {
+    ocpt.find_all_leaves()
+        .into_iter()
+        .filter_map(|leaf| match &leaf.activity_label {
+            OCPTLeafLabel::Activity(label) if leaf.related_ob_types.is_empty() => {
+                Some(label.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn ensure_visible_transition(
+    ocpn: &mut OCPN,
+    id_allocator: &mut OcpnIdAllocator,
+    visible_transition_ids: &mut BTreeMap<(String, String), OCPNId>,
+    label: &str,
+    tag: &str,
+) -> OCPNId {
+    let key = (label.to_string(), tag.to_string());
+    if let Some(existing) = visible_transition_ids.get(&key) {
+        return *existing;
+    }
+    let id = id_allocator.next();
+    visible_transition_ids.insert(key, id);
+    let mut name = label.to_string();
+    if !tag.is_empty() {
+        name.push('#');
+        name.push_str(tag);
+    }
+    ocpn.transitions.push(OCPNTransition {
+        id,
+        name,
+        label: Some(label.to_string()),
+        silent: false,
+        properties: OCPNProperties::new(),
+    });
+    id
+}
+
+fn add_unconstrained_transitions(
+    ocpn: &mut OCPN,
+    variants: &BTreeMap<String, Vec<ActivityVariant>>,
+    objectless: &[String],
+    id_allocator: &mut OcpnIdAllocator,
+    visible_transition_ids: &mut BTreeMap<(String, String), OCPNId>,
+) {
+    for (label, label_variants) in variants {
+        for variant in label_variants {
+            if variant.types.is_empty() {
+                ensure_visible_transition(
+                    ocpn,
+                    id_allocator,
+                    visible_transition_ids,
+                    label,
+                    &variant.tag,
+                );
+            }
+        }
+    }
+    for label in objectless {
+        if !ocpn
+            .transitions
+            .iter()
+            .any(|transition| transition.label.as_deref() == Some(label))
+        {
+            ensure_visible_transition(ocpn, id_allocator, visible_transition_ids, label, "");
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn merge_bundle_into_ocpn(
     ocpn: &mut OCPN,
     object_type: &str,
     net: &PetriNet,
     bundle: &OCPNPetriNet,
     convergent_activities: &BTreeSet<String>,
+    variants: &BTreeMap<String, Vec<ActivityVariant>>,
     id_allocator: &mut OcpnIdAllocator,
-    visible_transition_ids: &mut BTreeMap<String, OCPNId>,
+    visible_transition_ids: &mut BTreeMap<(String, String), OCPNId>,
 ) {
     let initial_marking = bundle.initial_marking.as_ref();
     let final_marking = bundle.final_marking.as_ref();
@@ -914,7 +1543,7 @@ fn merge_bundle_into_ocpn(
         place_ids.insert(*place_uuid, place_id);
     }
 
-    let mut transition_ids = BTreeMap::new();
+    let mut transition_ids: BTreeMap<uuid::Uuid, Vec<OCPNId>> = BTreeMap::new();
     let mut sorted_transitions: Vec<_> = net.transitions.iter().collect();
     sorted_transitions.sort_by_key(|(uuid, transition)| {
         (
@@ -923,42 +1552,49 @@ fn merge_bundle_into_ocpn(
         )
     });
     for (transition_uuid, transition) in sorted_transitions {
-        let transition_id = if let Some(label) = &transition.label {
-            if let Some(existing) = visible_transition_ids.get(label) {
-                *existing
-            } else {
-                let new_id = id_allocator.next();
-                visible_transition_ids.insert(label.clone(), new_id);
-                new_id
+        let targets = if let Some(label) = &transition.label {
+            let mut targets = Vec::new();
+            if let Some(label_variants) = variants.get(label) {
+                for variant in label_variants {
+                    if variant.types.contains(object_type) {
+                        targets.push(ensure_visible_transition(
+                            ocpn,
+                            id_allocator,
+                            visible_transition_ids,
+                            label,
+                            &variant.tag,
+                        ));
+                    }
+                }
             }
+            if targets.is_empty() {
+                targets.push(ensure_visible_transition(
+                    ocpn,
+                    id_allocator,
+                    visible_transition_ids,
+                    label,
+                    "",
+                ));
+            }
+            targets
         } else {
-            id_allocator.next()
-        };
-
-        if !ocpn
-            .transitions
-            .iter()
-            .any(|existing| existing.id == transition_id)
-        {
-            let (name, label, silent) = match &transition.label {
-                Some(label) => (label.clone(), Some(label.clone()), false),
-                None => (format!("tau_{transition_id}"), None, true),
-            };
+            let transition_id = id_allocator.next();
             ocpn.transitions.push(OCPNTransition {
                 id: transition_id,
-                name,
-                label,
-                silent,
+                name: format!("tau_{transition_id}"),
+                label: None,
+                silent: true,
                 properties: OCPNProperties::new(),
             });
-        }
-        transition_ids.insert(*transition_uuid, transition_id);
+            vec![transition_id]
+        };
+        transition_ids.insert(*transition_uuid, targets);
     }
 
     let mut arcs = net.arcs.clone();
     arcs.sort_by_key(arc_signature_key);
     for arc in arcs {
-        let (source, target, variable) = match arc.from_to {
+        let (place_uuid, transition_uuid, place_to_transition, variable) = match arc.from_to {
             ArcType::PlaceTransition(place_uuid, transition_uuid) => {
                 let transition_label = net
                     .transitions
@@ -966,11 +1602,7 @@ fn merge_bundle_into_ocpn(
                     .and_then(|transition| transition.label.as_ref());
                 let variable =
                     transition_label.is_some_and(|label| convergent_activities.contains(label));
-                (
-                    OCPNNodeRef::Place(place_ids[&place_uuid]),
-                    OCPNNodeRef::Transition(transition_ids[&transition_uuid]),
-                    variable,
-                )
+                (place_uuid, transition_uuid, true, variable)
             }
             ArcType::TransitionPlace(transition_uuid, place_uuid) => {
                 let transition_label = net
@@ -979,22 +1611,30 @@ fn merge_bundle_into_ocpn(
                     .and_then(|transition| transition.label.as_ref());
                 let variable =
                     transition_label.is_some_and(|label| convergent_activities.contains(label));
-                (
-                    OCPNNodeRef::Transition(transition_ids[&transition_uuid]),
-                    OCPNNodeRef::Place(place_ids[&place_uuid]),
-                    variable,
-                )
+                (place_uuid, transition_uuid, false, variable)
             }
         };
-
-        ocpn.arcs.push(OCPNArc {
-            id: id_allocator.next(),
-            source,
-            target,
-            variable,
-            weight: arc.weight,
-            properties: OCPNProperties::new(),
-        });
+        for transition_id in &transition_ids[&transition_uuid] {
+            let (source, target) = if place_to_transition {
+                (
+                    OCPNNodeRef::Place(place_ids[&place_uuid]),
+                    OCPNNodeRef::Transition(*transition_id),
+                )
+            } else {
+                (
+                    OCPNNodeRef::Transition(*transition_id),
+                    OCPNNodeRef::Place(place_ids[&place_uuid]),
+                )
+            };
+            ocpn.arcs.push(OCPNArc {
+                id: id_allocator.next(),
+                source,
+                target,
+                variable,
+                weight: arc.weight,
+                properties: OCPNProperties::new(),
+            });
+        }
     }
 }
 
@@ -1079,13 +1719,6 @@ fn is_fully_divergent_subtree(
     seen_related && all_divergent
 }
 
-fn has_optional_tau_child(children: &[OCPTNode]) -> bool {
-    children.iter().any(|child| match child {
-        OCPTNode::Leaf(leaf) => matches!(leaf.activity_label, OCPTLeafLabel::Tau),
-        OCPTNode::Operator(_) => false,
-    })
-}
-
 fn tau_tree() -> ProcessTree {
     ProcessTree::new(Node::Leaf(Leaf::new(None)))
 }
@@ -1130,6 +1763,10 @@ impl PetriNetBuilder {
         net.add_transition(Some(label.to_string()), Some(Uuid::new_v4()))
     }
 }
+
+#[cfg(test)]
+#[path = "ocpn_conversion_behavior.rs"]
+mod ocpn_conversion_behavior;
 
 #[cfg(test)]
 mod tests {
@@ -1324,7 +1961,7 @@ mod tests {
     fn projects_fully_divergent_root_to_loop() {
         let ocpt = sample_ocpt();
         let metadata = LeafMetadataIndex::from_ocpt(&ocpt);
-        let projected = project_ocpt_for_object_type(&ocpt.root, "c", &metadata).unwrap();
+        let projected = materialize(&project_behavior(&ocpt.root, "c", &metadata).unwrap());
 
         match projected.root {
             Node::Operator(op) => {
@@ -1339,7 +1976,7 @@ mod tests {
     fn projects_sequence_parallel_xor_for_non_divergent_type() {
         let ocpt = sample_ocpt();
         let metadata = LeafMetadataIndex::from_ocpt(&ocpt);
-        let projected = project_ocpt_for_object_type(&ocpt.root, "o", &metadata).unwrap();
+        let projected = materialize(&project_behavior(&ocpt.root, "o", &metadata).unwrap());
 
         match projected.root {
             Node::Operator(op) => {
@@ -1354,7 +1991,7 @@ mod tests {
     fn converts_projected_sequence_tree_to_petri_net() {
         let ocpt = sample_ocpt();
         let metadata = LeafMetadataIndex::from_ocpt(&ocpt);
-        let projected = project_ocpt_for_object_type(&ocpt.root, "o", &metadata).unwrap();
+        let projected = materialize(&project_behavior(&ocpt.root, "o", &metadata).unwrap());
         let net = process_tree_to_petri_net(&projected);
 
         assert_eq!(net.places.len(), 7);
@@ -1368,7 +2005,7 @@ mod tests {
     fn converts_projected_divergence_loop_to_petri_net() {
         let ocpt = sample_ocpt();
         let metadata = LeafMetadataIndex::from_ocpt(&ocpt);
-        let projected = project_ocpt_for_object_type(&ocpt.root, "c", &metadata).unwrap();
+        let projected = materialize(&project_behavior(&ocpt.root, "c", &metadata).unwrap());
         let net = process_tree_to_petri_net(&projected);
 
         assert_eq!(net.places.len(), 5);
