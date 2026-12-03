@@ -4,12 +4,16 @@
 //! If `arc`, `start` and `end` never evict and no object is evicted prematurely, the model equals
 //! the offline OC-DFG of the stream so far.
 
+use rustc_hash::FxHashMap;
+
 use crate::core::streaming::components::{DirectlyFollowsCounts, ObjectFact, ObjectState};
+use crate::core::streaming::eval::OfflineReference;
 use crate::core::streaming::framework::{
     BufferStatus, BuildContext, ConfigError, OnlineBufferAlgorithm,
 };
 use crate::core::streaming::models::OcDfg;
 use crate::core::streaming::stream::StreamItem;
+use crate::core::streaming::symbols::{Act, Obj, ObjType};
 
 pub struct DirectlyFollows {
     objects: ObjectState,
@@ -56,18 +60,44 @@ impl OnlineBufferAlgorithm for DirectlyFollows {
     }
 }
 
+impl OfflineReference for DirectlyFollows {
+    fn offline(_params: &(), items: &[StreamItem]) -> OcDfg {
+        let mut last: FxHashMap<Obj, (ObjType, Act)> = FxHashMap::default();
+        let mut arcs: FxHashMap<(Act, Act, ObjType), u64> = FxHashMap::default();
+        let mut starts: FxHashMap<(ObjType, Act), u64> = FxHashMap::default();
+        for event in items.iter().filter_map(StreamItem::event) {
+            for o in event.typed_objects() {
+                match last.insert(o.obj, (o.object_type, event.activity)) {
+                    Some((ot, previous)) => {
+                        *arcs.entry((previous, event.activity, ot)).or_default() += 1
+                    }
+                    None => *starts.entry((o.object_type, event.activity)).or_default() += 1,
+                }
+            }
+        }
+        let mut ends: FxHashMap<(ObjType, Act), u64> = FxHashMap::default();
+        for &(ot, a) in last.values() {
+            *ends.entry((ot, a)).or_default() += 1;
+        }
+        OcDfg::new(
+            arcs.into_iter().map(|((a, b, ot), n)| (a, b, ot, n)),
+            starts.into_iter().map(|((ot, a), n)| (ot, a, n)),
+            ends.into_iter().map(|((ot, a), n)| (ot, a, n)),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use rand::rngs::StdRng;
-    use rand::{Rng, SeedableRng};
-    use rustc_hash::FxHashMap;
-
     use super::*;
+    use crate::core::streaming::eval::first_divergence;
     use crate::core::streaming::framework::{
         BufferConfig, BufferRun, BuildOptions, HeuristicConfig, Memory, OnlineAlgorithm,
     };
     use crate::core::streaming::stream::tests::event;
-    use crate::core::streaming::symbols::{Act, Obj, ObjType, Symbols};
+    use crate::core::streaming::symbols::Symbols;
+    use rand::rngs::StdRng;
+    use rand::{Rng, SeedableRng};
 
     /// A random stream over 4 activities, 2 object types and 12 objects.
     fn random_stream(seed: u64, length: usize) -> (Vec<StreamItem>, Symbols) {
@@ -90,33 +120,6 @@ mod tests {
         (items, symbols)
     }
 
-    /// The offline OC-DFG of a finite stream.
-    fn offline(items: &[StreamItem]) -> OcDfg {
-        let mut last: FxHashMap<Obj, (ObjType, Act)> = FxHashMap::default();
-        let mut arcs: FxHashMap<(Act, Act, ObjType), u64> = FxHashMap::default();
-        let mut starts: FxHashMap<(ObjType, Act), u64> = FxHashMap::default();
-        for item in items {
-            let event = item.event().unwrap();
-            for o in event.typed_objects() {
-                match last.insert(o.obj, (o.object_type, event.activity)) {
-                    Some((ot, previous)) => {
-                        *arcs.entry((previous, event.activity, ot)).or_default() += 1
-                    }
-                    None => *starts.entry((o.object_type, event.activity)).or_default() += 1,
-                }
-            }
-        }
-        let mut ends: FxHashMap<(ObjType, Act), u64> = FxHashMap::default();
-        for (ot, a) in last.values() {
-            *ends.entry((*ot, *a)).or_default() += 1;
-        }
-        OcDfg::new(
-            arcs.into_iter().map(|((a, b, ot), n)| (a, b, ot, n)),
-            starts.into_iter().map(|((ot, a), n)| (ot, a, n)),
-            ends.into_iter().map(|((ot, a), n)| (ot, a, n)),
-        )
-    }
-
     #[test]
     fn unbounded_run_equals_offline_on_every_prefix() {
         let (items, _) = random_stream(1, 300);
@@ -124,12 +127,25 @@ mod tests {
             unbounded: true,
             ..BuildOptions::default()
         };
-        let mut run = BufferRun::<DirectlyFollows>::new((), &options).unwrap();
-        for (i, item) in items.iter().enumerate() {
-            run.update(item);
-            assert_eq!(run.model(), offline(&items[..=i]), "after item {}", i + 1);
-        }
+        let divergence = first_divergence::<DirectlyFollows>((), &options, &items).unwrap();
+        assert!(divergence.is_none(), "{divergence:?}");
+        let run = BufferRun::<DirectlyFollows>::new((), &options).unwrap();
         assert_eq!(run.memory(), Memory::Unbounded);
+    }
+
+    #[test]
+    fn small_buffers_diverge_from_offline() {
+        let (items, _) = random_stream(1, 300);
+        let options = BuildOptions {
+            buffers: [(
+                "obj".to_string(),
+                BufferConfig::new(3, HeuristicConfig::named("fifo")),
+            )]
+            .into(),
+            ..BuildOptions::default()
+        };
+        let divergence = first_divergence::<DirectlyFollows>((), &options, &items).unwrap();
+        assert!(divergence.is_some());
     }
 
     #[test]
@@ -137,7 +153,7 @@ mod tests {
         let (items, _) = random_stream(2, 300);
         let mut run = BufferRun::<DirectlyFollows>::new((), &BuildOptions::default()).unwrap();
         run.feed(&items);
-        assert_eq!(run.model(), offline(&items));
+        assert_eq!(run.model(), DirectlyFollows::offline(&(), &items));
         // obj 500 + arc 1000 + start 200 + end 200, each with a FIFO map of the same size
         assert_eq!(run.memory(), Memory::Bounded(2 * 1900));
     }

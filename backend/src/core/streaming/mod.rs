@@ -12,6 +12,7 @@
 //! - [`components`]: reusable parts of algorithms, e.g. the object buffer.
 //! - [`algorithms`]: online buffer algorithms, e.g. directly-follows (`A_df`).
 //! - [`models`]: the models they emit.
+//! - [`eval`]: evaluation and debugging runs on replayed OCELs.
 //!
 //! The design follows the framework of `sebmne/ocelescope-module-streaming` (strictly bounded
 //! buffers, eviction on insertion, heuristics with private buffers), reimplemented for SCOPE.
@@ -21,6 +22,7 @@
 
 pub mod algorithms;
 pub mod components;
+pub mod eval;
 pub mod framework;
 pub mod heuristics;
 pub mod models;
