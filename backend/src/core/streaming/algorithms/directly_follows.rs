@@ -27,7 +27,7 @@ impl OnlineBufferAlgorithm for DirectlyFollows {
     type Model = OCDirectlyFollowsGraph<'static>;
 
     const KEY: &'static str = "df";
-    const LABEL: &'static str = "Directly-follows (A_df)";
+    const LABEL: &'static str = "OC-DFG";
     const DESCRIPTION: &'static str = "Activity, directly-follows, start and end counters per object type, \
         fed by an object buffer with the last activity of each object. Exact if the counters \
         never evict and no object is evicted prematurely.";

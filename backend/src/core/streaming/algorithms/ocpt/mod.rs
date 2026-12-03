@@ -75,7 +75,7 @@ impl OcptMiner {
     fn info() -> AlgorithmInfo {
         AlgorithmInfo {
             key: Self::KEY,
-            label: "Online OCPT miner",
+            label: "OCPT (BPM-W-26)",
             description: "The online object-centric process tree miner of the event-stream \
                 module. It keeps its state without a memory bound; optional heuristics forget \
                 inactive objects.",
