@@ -109,3 +109,43 @@ impl Default for StreamOptions {
         Self::EVENTS
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use chrono::TimeZone;
+
+    use super::*;
+    use crate::core::streaming::symbols::Symbols;
+
+    /// An event item with unqualified relations to `(object, type)` pairs, in the given order.
+    pub(crate) fn event(
+        symbols: &mut Symbols,
+        activity: &str,
+        objects: &[(&str, &str)],
+    ) -> StreamItem {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let qualifier = symbols.intern_qualifier("");
+        let relations = objects
+            .iter()
+            .map(|(obj, object_type)| Relation {
+                obj: symbols.intern_object(obj),
+                object_type: symbols.intern_object_type(object_type),
+                qualifier,
+            })
+            .collect();
+        StreamItem {
+            time: FixedOffset::east_opt(0)
+                .unwrap()
+                .timestamp_opt(0, 0)
+                .unwrap(),
+            content: Content::Event(Event {
+                id: symbols.intern_event(&format!("e{id}")),
+                activity: symbols.intern_activity(activity),
+                relations,
+            }),
+        }
+    }
+}
