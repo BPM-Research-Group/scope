@@ -7,10 +7,12 @@
 
 mod buffer;
 mod clock;
+mod config;
 mod heuristic;
 
 pub use buffer::{Buffer, BufferStats, BufferStatus, Memory};
 pub use clock::Clock;
+pub use config::{BufferConfig, ConfigError, HeuristicConfig};
 pub use heuristic::{ContentView, HasLifecycle, Heuristic, Lifecycle, PrivateMap};
 
 use std::fmt::Debug;
