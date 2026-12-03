@@ -13,5 +13,6 @@ pub mod ocpf_conversion;
 pub mod ocpn_conversion;
 pub mod process_forest;
 pub mod resource_miner;
+pub mod streaming;
 pub mod struct_converters;
 pub mod utils;

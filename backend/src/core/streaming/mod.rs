@@ -1,0 +1,18 @@
+//! Buffer-based online algorithms on object-centric event streams.
+//!
+//! Everything an online algorithm remembers is stored in buffers with a finite capacity. When a key
+//! is inserted into a full buffer, the buffer's heuristic selects a key to evict, and the evicted
+//! entry is handed back to the algorithm. The memory of an algorithm is therefore the sum of the
+//! capacities of its buffers and of the private buffers of their heuristics, known before the run.
+//!
+//! - [`symbols`]: interned activities, object types, objects and qualifiers.
+//! - [`stream`]: stream items and the replay of an OCEL as a stream.
+//!
+//! The design follows the framework of `sebmne/ocelescope-module-streaming` (strictly bounded
+//! buffers, eviction on insertion, heuristics with private buffers), reimplemented for SCOPE.
+
+// The framework is built up before it is wired into the API.
+#![allow(dead_code, unused_imports)]
+
+pub mod stream;
+pub mod symbols;
