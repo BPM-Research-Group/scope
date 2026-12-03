@@ -23,15 +23,25 @@ use crate::models::dfg::OCDirectlyFollowsGraph;
 use crate::models::ocel::{OCELEvent, OCELRelationship};
 use miner::{HeuristicsConfig, MinerState};
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct OcptMinerParams {
     /// Forget an object set of a divergence check once it was seen to diverge.
-    #[serde(default)]
     pub free_memory: bool,
-    /// Run the miner's cleanup heuristics with this configuration.
-    #[serde(default)]
-    pub heuristics: Option<HeuristicsConfig>,
+    /// Run the miner's cleanup heuristics.
+    pub use_heuristics: bool,
+    /// The configuration of the cleanup heuristics.
+    pub heuristics: HeuristicsConfig,
+}
+
+impl Default for OcptMinerParams {
+    fn default() -> Self {
+        Self {
+            free_memory: true,
+            use_heuristics: false,
+            heuristics: HeuristicsConfig::default(),
+        }
+    }
 }
 
 pub struct OcptMiner {
@@ -47,8 +57,8 @@ impl OcptMiner {
         Self {
             state: MinerState {
                 free_memory: params.free_memory,
-                enable_heuristics: params.heuristics.is_some(),
-                heuristics_config: params.heuristics.unwrap_or_default(),
+                enable_heuristics: params.use_heuristics,
+                heuristics_config: params.heuristics,
                 ..MinerState::default()
             },
             position: 0,
