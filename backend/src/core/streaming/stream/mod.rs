@@ -3,7 +3,7 @@
 //! A stream is a sequence of items. Each item is an event or an object-to-object (O2O) update
 //! with a timestamp. Timestamps never decrease, and every object always has the same type.
 
-mod replay;
+pub(crate) mod replay;
 
 pub use replay::Stream;
 
