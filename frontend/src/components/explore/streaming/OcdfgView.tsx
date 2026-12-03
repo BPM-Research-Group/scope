@@ -124,7 +124,7 @@ const OcdfgView = ({
 
     // The compact view keeps the whole height for the graph; its legend wraps below it.
     const legendHeight = compact ? 0 : 56;
-    const area = { width, height: height - legendHeight };
+    const area = { width: Math.max(0, width), height: Math.max(0, height - legendHeight) };
     const fit = Math.min(area.width / (layout.width || 1), area.height / (layout.height || 1), compact ? 1 : 1.4);
     const k = fit * view.k;
     const tx = (area.width - layout.width * k) / 2 + view.x;
