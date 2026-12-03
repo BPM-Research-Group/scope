@@ -8,6 +8,7 @@
 //! - [`symbols`]: interned activities, object types, objects and qualifiers.
 //! - [`stream`]: stream items and the replay of an OCEL as a stream.
 //! - [`framework`]: buffers, heuristics and the clock of a run.
+//! - [`heuristics`]: FIFO, LRU, LFU, LFU-DA, random replacement and the lifecycle heuristic.
 //!
 //! The design follows the framework of `sebmne/ocelescope-module-streaming` (strictly bounded
 //! buffers, eviction on insertion, heuristics with private buffers), reimplemented for SCOPE.
@@ -16,5 +17,6 @@
 #![allow(dead_code, unused_imports)]
 
 pub mod framework;
+pub mod heuristics;
 pub mod stream;
 pub mod symbols;
