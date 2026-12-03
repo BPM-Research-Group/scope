@@ -11,6 +11,7 @@ use indexmap::IndexMap;
 use rustc_hash::{FxBuildHasher, FxHashSet};
 use serde::Serialize;
 
+use super::coupling::{Member, MemberIndex, Members};
 use super::heuristic::{ContentView, Heuristic, Lifecycle};
 use super::{Clock, Key, Value};
 
@@ -89,6 +90,7 @@ pub struct Buffer<K: Key, V: Value> {
     lifecycle: Option<fn(&V) -> Lifecycle>,
     stats: BufferStats,
     evicted: Option<FxHashSet<K>>,
+    members: Option<MemberIndex<K, V>>,
 }
 
 impl<K: Key, V: Value> Buffer<K, V> {
@@ -117,6 +119,7 @@ impl<K: Key, V: Value> Buffer<K, V> {
             lifecycle,
             stats: BufferStats::default(),
             evicted: None,
+            members: None,
         }
     }
 
@@ -124,6 +127,16 @@ impl<K: Key, V: Value> Buffer<K, V> {
     pub fn track_premature(&mut self) {
         self.evicted.get_or_insert_with(FxHashSet::default);
         self.stats.premature.get_or_insert(0);
+    }
+
+    /// Maps every entry to the members it belongs to, so the buffer can be coupled with others
+    /// (see [`Coupling`](super::Coupling)).
+    pub fn index_members(&mut self, members: Members<K, V>) {
+        let mut index = MemberIndex::new(members);
+        for (key, value) in &self.content {
+            index.add(key, value);
+        }
+        self.members = Some(index);
     }
 
     // Reading
@@ -215,6 +228,9 @@ impl<K: Key, V: Value> Buffer<K, V> {
             });
             self.heuristic
                 .on_evict(&victim, self.lifecycle.map(|f| f(&old)), position);
+            if let Some(index) = &mut self.members {
+                index.remove(&victim, &old, true);
+            }
             self.stats.evictions += 1;
             if let Some(keys) = &mut self.evicted {
                 keys.insert(victim.clone());
@@ -228,6 +244,12 @@ impl<K: Key, V: Value> Buffer<K, V> {
                 }
             }
         }
+        if let Some(index) = &mut self.members {
+            if let Some(old) = self.content.get(&key) {
+                index.remove(&key, old, false);
+            }
+            index.add(&key, &value);
+        }
         let lifecycle = self.lifecycle.map(|f| f(&value));
         self.content.insert(key.clone(), value);
         self.heuristic.on_insert(&key, lifecycle, position);
@@ -240,10 +262,48 @@ impl<K: Key, V: Value> Buffer<K, V> {
     pub fn delete(&mut self, key: &K) -> Option<V> {
         let position = self.clock.position();
         let (key, value) = self.content.swap_remove_entry(key)?;
+        if let Some(index) = &mut self.members {
+            index.remove(&key, &value, false);
+        }
         self.heuristic
             .on_delete(&key, self.lifecycle.map(|f| f(&value)), position);
         self.stats.deletions += 1;
         Some(value)
+    }
+
+    // Coupling
+
+    /// Whether an entry belongs to `member`.
+    ///
+    /// # Panics
+    /// If the buffer has no member index.
+    pub fn has_member(&self, member: &Member) -> bool {
+        self.member_index().contains(member)
+    }
+
+    /// Deletes every entry of `member` (in key order) and returns how many were deleted.
+    ///
+    /// # Panics
+    /// If the buffer has no member index.
+    pub fn delete_member(&mut self, member: &Member) -> usize {
+        let keys = self.member_index().keys_of(member);
+        for key in &keys {
+            self.delete(key);
+        }
+        keys.len()
+    }
+
+    pub(super) fn departed_members(&mut self) -> Vec<Member> {
+        self.members
+            .as_mut()
+            .unwrap_or_else(|| panic!("buffer {} has no member index", self.name))
+            .take_departed()
+    }
+
+    fn member_index(&self) -> &MemberIndex<K, V> {
+        self.members
+            .as_ref()
+            .unwrap_or_else(|| panic!("buffer {} has no member index", self.name))
     }
 }
 

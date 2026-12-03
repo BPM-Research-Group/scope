@@ -9,6 +9,7 @@ mod algorithm;
 mod buffer;
 mod clock;
 mod config;
+mod coupling;
 mod heuristic;
 mod run;
 
@@ -18,6 +19,7 @@ pub use algorithm::{
 pub use buffer::{Buffer, BufferStats, BufferStatus, Memory};
 pub use clock::Clock;
 pub use config::{BufferConfig, ConfigError, HeuristicConfig};
+pub use coupling::{CoupledBuffer, Coupling, Member, Members};
 pub use heuristic::{ContentView, HasLifecycle, Heuristic, Lifecycle, PrivateMap};
 pub use run::{BufferRun, OnlineAlgorithm, RunConfig};
 
