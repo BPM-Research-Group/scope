@@ -54,8 +54,8 @@ export const summarizeOcdfg = (model: OcDfgModel | undefined): OcDfgSummary => {
     };
 };
 
-/** Arcs `(a, b, object type)` of an OC-DFG. */
-const arcsOf = (model: OcDfgModel | undefined): Set<string> =>
+/** Arcs `(a, b, object type)` of an OC-DFG, as `a → b (ot)`. */
+export const arcsOf = (model: OcDfgModel | undefined): Set<string> =>
     new Set(
         Object.entries(model?.object_type_to_dfg ?? {}).flatMap(([ot, dfg]) =>
             dfg.directly_follows_relations.map(([[a, b]]) => `${a} → ${b} (${ot})`)

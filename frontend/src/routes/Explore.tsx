@@ -35,6 +35,7 @@ import { RestoreDraftPanel } from '~/components/explore/RestoreDraftPanel';
 import EventStreamNode from '~/components/explore/streaming/EventStreamNode';
 import LiveModelNode from '~/components/explore/streaming/LiveModelNode';
 import OnlineMinerNode from '~/components/explore/streaming/OnlineMinerNode';
+import StreamEvalNode from '~/components/explore/streaming/StreamEvalNode';
 import { useConnections } from '~/hooks/explore/useConnections';
 import { useDragDrop } from '~/hooks/explore/useDragDrop';
 import { useNodeOperations } from '~/hooks/explore/useNodeOperations';
@@ -66,6 +67,7 @@ const nodeTypes = {
     ocptStreamMinerNode: OcptStreamMinerNode,
     onlineMinerNode: OnlineMinerNode,
     liveModelNode: LiveModelNode,
+    streamEvalNode: StreamEvalNode,
     flowFileNode: FlowFileNode,
     kpiBuilderNode: KpiBuilderNode,
     caseClusteringMinerNode: CaseClusteringMinerNode,

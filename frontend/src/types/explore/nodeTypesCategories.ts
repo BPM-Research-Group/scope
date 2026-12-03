@@ -28,6 +28,7 @@ export const minerNodeTypes = [
     'ocptStreamMinerNode',
     'onlineMinerNode',
     'liveModelNode',
+    'streamEvalNode',
     'sanityCheckMinerNode',
 ] as const;
 export type ExploreMinerNodeType = (typeof minerNodeTypes)[number];

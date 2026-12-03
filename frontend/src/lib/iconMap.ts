@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import {
     Activity,
     ChartBar,
+    ChartLine,
     ChartNetwork,
     Cpu,
     Database,
@@ -58,6 +59,7 @@ export const iconMap: Record<string, ComponentType<LucideProps>> = {
     zap: Zap,
     cpu: Cpu,
     monitorPlay: MonitorPlay,
+    chartLine: ChartLine,
     trees: Trees,
 };
 
