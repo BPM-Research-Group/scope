@@ -6,8 +6,10 @@
 //! and their defaults) and [`build`] runs it from a [`RunConfig`].
 
 mod directly_follows;
+mod legacy_ocpt;
 
 pub use directly_follows::DirectlyFollows;
+pub use legacy_ocpt::{LegacyOcpt, LegacyOcptParams};
 
 use serde::Serialize;
 
@@ -69,7 +71,7 @@ fn buffered_info<A: OnlineBufferAlgorithm>() -> AlgorithmInfo {
     }
 }
 
-pub const REGISTRY: &[Registered] = &[buffered::<DirectlyFollows>()];
+pub const REGISTRY: &[Registered] = &[buffered::<DirectlyFollows>(), LegacyOcpt::REGISTERED];
 
 pub fn catalog() -> Vec<AlgorithmInfo> {
     REGISTRY.iter().map(|r| (r.info)()).collect()
