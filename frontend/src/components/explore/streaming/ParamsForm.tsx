@@ -19,9 +19,7 @@ interface ParamsFormProps {
  * defaults): booleans as switches, numbers and strings as inputs, objects as nested groups.
  */
 const ParamsForm = ({ value, onChange, disabled }: ParamsFormProps) => {
-    if (!isObject(value) || Object.keys(value).length === 0) {
-        return <p className="text-[10px] text-slate-400 italic">No parameters</p>;
-    }
+    if (!isObject(value) || Object.keys(value).length === 0) return null;
     return (
         <div className="flex flex-col gap-1.5">
             {Object.entries(value).map(([key, field]) => {
