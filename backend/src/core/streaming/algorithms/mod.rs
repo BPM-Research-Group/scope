@@ -14,8 +14,8 @@ pub use ocpt::{OcptMiner, OcptMinerParams};
 use serde::Serialize;
 
 use super::framework::{
-    BufferInfo, BufferRun, BuildOptions, ConfigError, OnlineAlgorithm, OnlineBufferAlgorithm,
-    RunConfig,
+    BufferInfo, BufferRun, BuildOptions, ConfigError, ModelKind, OnlineAlgorithm,
+    OnlineBufferAlgorithm, RunConfig,
 };
 
 /// How an algorithm keeps its state.
@@ -34,7 +34,8 @@ pub struct AlgorithmInfo {
     pub key: &'static str,
     pub label: &'static str,
     pub description: &'static str,
-    pub model: &'static str,
+    /// The kinds of the emitted models.
+    pub models: Vec<ModelKind>,
     pub kind: AlgorithmKind,
     pub default_params: serde_json::Value,
     /// The buffers of a run with default parameters, with full (scoped) names.
@@ -64,7 +65,7 @@ fn buffered_info<A: OnlineBufferAlgorithm>() -> AlgorithmInfo {
         key: A::KEY,
         label: A::LABEL,
         description: A::DESCRIPTION,
-        model: A::MODEL_LABEL,
+        models: vec![A::MODEL],
         kind: AlgorithmKind::Buffered,
         default_params: serde_json::to_value(A::Params::default()).expect("parameters serialize"),
         buffers: run.buffer_infos().to_vec(),
@@ -110,7 +111,13 @@ mod tests {
             .collect();
         assert_eq!(
             buffers,
-            [("obj", 500), ("arc", 1000), ("start", 200), ("end", 200)]
+            [
+                ("obj", 500),
+                ("act", 200),
+                ("arc", 1000),
+                ("start", 200),
+                ("end", 200)
+            ]
         );
         assert!(df.buffers[0].lifecycle);
     }

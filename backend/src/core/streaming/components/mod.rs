@@ -11,5 +11,5 @@ mod directly_follows;
 mod object_state;
 
 pub use counter::{dec, inc};
-pub use directly_follows::DirectlyFollowsCounts;
+pub use directly_follows::{DirectlyFollowsCounts, dfg_of, oc_dfg};
 pub use object_state::{ObjectEntry, ObjectFact, ObjectState};

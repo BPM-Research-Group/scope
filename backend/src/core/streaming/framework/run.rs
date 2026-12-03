@@ -6,10 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::algorithm::{
-    BufferInfo, BuildContext, BuildOptions, OnlineBufferAlgorithm, StreamModel,
-};
-use super::{BufferStatus, Clock, ConfigError, Memory};
+use super::algorithm::{BufferInfo, BuildContext, BuildOptions, OnlineBufferAlgorithm};
+use super::{BufferStatus, Clock, ConfigError, EmittedModel, Memory, ModelKind};
 use crate::core::streaming::stream::{StreamItem, StreamOptions};
 use crate::core::streaming::symbols::Symbols;
 
@@ -40,8 +38,11 @@ pub trait OnlineAlgorithm: Send {
     /// The position of the last processed item (0 before the first).
     fn position(&self) -> u64;
 
-    /// The current model with names resolved.
-    fn emit_json(&self, symbols: &Symbols) -> serde_json::Value;
+    /// The kinds of the models [`emit`](Self::emit) returns, in that order.
+    fn model_kinds(&self) -> Vec<ModelKind>;
+
+    /// The current models.
+    fn emit(&self, symbols: &Symbols) -> Vec<EmittedModel>;
 
     /// The buffers, for monitoring; empty for algorithms outside the framework.
     fn buffers(&self) -> Vec<BufferStatus>;
@@ -110,8 +111,8 @@ impl<A: OnlineBufferAlgorithm> BufferRun<A> {
         &self.infos
     }
 
-    pub fn model(&self) -> A::Model {
-        self.algorithm.emit()
+    pub fn model(&self, symbols: &Symbols) -> A::Model {
+        self.algorithm.emit(symbols)
     }
 
     /// Processes the next item.
@@ -144,8 +145,12 @@ impl<A: OnlineBufferAlgorithm> OnlineAlgorithm for BufferRun<A> {
         self.clock.position()
     }
 
-    fn emit_json(&self, symbols: &Symbols) -> serde_json::Value {
-        self.algorithm.emit().to_json(symbols)
+    fn model_kinds(&self) -> Vec<ModelKind> {
+        vec![A::MODEL]
+    }
+
+    fn emit(&self, symbols: &Symbols) -> Vec<EmittedModel> {
+        vec![EmittedModel::new(A::MODEL, &self.algorithm.emit(symbols))]
     }
 
     fn buffers(&self) -> Vec<BufferStatus> {
@@ -164,17 +169,7 @@ mod tests {
         counts: Buffer<Act, u64>,
     }
 
-    struct Counts(Vec<(Act, u64)>);
-
-    impl StreamModel for Counts {
-        fn to_json(&self, symbols: &Symbols) -> serde_json::Value {
-            self.0
-                .iter()
-                .map(|(a, n)| (symbols.activity(*a).to_string(), serde_json::json!(n)))
-                .collect::<serde_json::Map<_, _>>()
-                .into()
-        }
-    }
+    type Counts = Vec<(String, u64)>;
 
     impl OnlineBufferAlgorithm for Counter {
         type Params = ();
@@ -182,7 +177,7 @@ mod tests {
         const KEY: &'static str = "counter";
         const LABEL: &'static str = "Counter";
         const DESCRIPTION: &'static str = "Counts activities.";
-        const MODEL_LABEL: &'static str = "Counts";
+        const MODEL: ModelKind = ModelKind::Ocdfg;
 
         fn build(ctx: &mut BuildContext<'_>, _params: ()) -> Result<Self, ConfigError> {
             let counts = ctx.scope("count", |ctx| {
@@ -202,10 +197,14 @@ mod tests {
             }
         }
 
-        fn emit(&self) -> Counts {
-            let mut counts: Vec<(Act, u64)> = self.counts.iter().map(|(a, n)| (*a, *n)).collect();
+        fn emit(&self, symbols: &Symbols) -> Counts {
+            let mut counts: Counts = self
+                .counts
+                .iter()
+                .map(|(a, n)| (symbols.activity(*a).to_string(), *n))
+                .collect();
             counts.sort();
-            Counts(counts)
+            counts
         }
 
         fn buffers(&self) -> Vec<BufferStatus> {
@@ -263,7 +262,7 @@ mod tests {
             .collect();
         run.feed(&items);
         assert_eq!(run.position(), 3);
-        assert_eq!(run.model().0.len(), 3);
+        assert_eq!(run.model(&symbols).len(), 3);
         assert_eq!(run.memory(), Memory::Unbounded);
     }
 }

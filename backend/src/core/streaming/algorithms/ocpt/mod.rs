@@ -8,14 +8,18 @@ pub mod miner;
 #[cfg(test)]
 mod miner_tests;
 
-use std::collections::HashMap;
+use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 
 use super::{AlgorithmInfo, AlgorithmKind, Registered};
-use crate::core::streaming::framework::{BufferStatus, ConfigError, OnlineAlgorithm, RunConfig};
+use crate::core::streaming::components::dfg_of;
+use crate::core::streaming::framework::{
+    BufferStatus, ConfigError, EmittedModel, ModelKind, OnlineAlgorithm, RunConfig,
+};
 use crate::core::streaming::stream::{StreamItem, StreamOptions};
 use crate::core::streaming::symbols::Symbols;
+use crate::models::dfg::OCDirectlyFollowsGraph;
 use crate::models::ocel::{OCELEvent, OCELRelationship};
 use miner::{HeuristicsConfig, MinerState};
 
@@ -65,7 +69,7 @@ impl OcptMiner {
             description: "The online object-centric process tree miner of the event-stream \
                 module. It keeps its state without a memory bound; optional heuristics forget \
                 inactive objects.",
-            model: "OCPT",
+            models: vec![ModelKind::Ocdfg, ModelKind::Ocpt],
             kind: AlgorithmKind::Unbounded,
             default_params: serde_json::to_value(OcptMinerParams::default())
                 .expect("parameters serialize"),
@@ -134,17 +138,59 @@ impl OnlineAlgorithm for OcptMiner {
         self.position
     }
 
-    fn emit_json(&self, _symbols: &Symbols) -> serde_json::Value {
-        if self.state.activity_counts.is_empty() {
-            return serde_json::Value::Null;
+    fn model_kinds(&self) -> Vec<ModelKind> {
+        vec![ModelKind::Ocdfg, ModelKind::Ocpt]
+    }
+
+    /// The divergence-free OC-DFG the tree is mined from, and the tree once an event was seen.
+    fn emit(&self, _symbols: &Symbols) -> Vec<EmittedModel> {
+        let mut models = vec![EmittedModel::new(ModelKind::Ocdfg, &oc_dfg(&self.state))];
+        if !self.state.activity_counts.is_empty() {
+            let tree = self.state.get_snapshot().run_inductive_miner();
+            models.push(EmittedModel::new(ModelKind::Ocpt, &tree));
         }
-        let tree = self.state.get_snapshot().run_inductive_miner();
-        serde_json::to_value(tree).expect("the OCPT serializes")
+        models
     }
 
     fn buffers(&self) -> Vec<BufferStatus> {
         Vec::new()
     }
+}
+
+/// The OC-DFG of the miner state without arcs between two activities that are divergent for the
+/// arc's object type (as in the DFG the tree is mined from). Activity frequencies count events
+/// per object type.
+fn oc_dfg(state: &MinerState) -> OCDirectlyFollowsGraph<'static> {
+    let name = |id: u32| state.pool.get_str(id).to_string();
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let divergent = |act: u32, ot: u32| {
+        state
+            .divergent_activities
+            .get(&act)
+            .is_some_and(|ots| ots.contains(&ot))
+    };
+    let mut model = OCDirectlyFollowsGraph::new();
+    for (&(act, ot), &n) in &state.activity_otype_event_counts {
+        dfg_of(&mut model, name(ot)).add_activity(name(act), count(n));
+    }
+    for (&(a, b, ot), &n) in &state.internal_ocdfg {
+        if !(divergent(a, ot) && divergent(b, ot)) {
+            dfg_of(&mut model, name(ot)).add_df_relation(
+                Cow::Owned(name(a)),
+                Cow::Owned(name(b)),
+                count(n),
+            );
+        }
+    }
+    for &(act, ot) in state.internal_start_activities.keys() {
+        dfg_of(&mut model, name(ot)).add_start_activity(name(act));
+    }
+    for (obj, &(act, _)) in &state.last_event_per_object {
+        if let Some(&ot) = state.object_type_map.get(obj) {
+            dfg_of(&mut model, name(ot)).add_end_activity(name(act));
+        }
+    }
+    model
 }
 
 #[cfg(test)]
@@ -168,14 +214,24 @@ mod tests {
             ..RunConfig::default()
         };
         let mut run = build(&config).unwrap();
-        assert!(run.emit_json(&symbols).is_null());
+        let empty = run.emit(&symbols);
+        assert_eq!(empty.len(), 1);
+        assert_eq!(empty[0].kind, ModelKind::Ocdfg);
         for item in &items {
             run.step(item, &symbols);
         }
         assert_eq!(run.position(), 4);
         assert_eq!(run.memory(), Memory::Unbounded);
-        let tree = run.emit_json(&symbols).to_string();
+        let models = run.emit(&symbols);
+        let kinds: Vec<_> = models.iter().map(|m| m.kind).collect();
+        assert_eq!(kinds, run.model_kinds());
+        let tree = models[1].data.to_string();
         assert!(tree.contains("place") && tree.contains("pay"), "{tree}");
+        let orders = &models[0].data["object_type_to_dfg"]["order"];
+        assert_eq!(
+            orders["directly_follows_relations"],
+            serde_json::json!([[["place", "pay"], 2]])
+        );
     }
 
     #[test]

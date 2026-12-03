@@ -15,15 +15,11 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::heuristic::{HasLifecycle, Lifecycle};
+use super::model::ModelKind;
 use super::{Buffer, BufferConfig, BufferStatus, Clock, ConfigError, HeuristicConfig, Key, Value};
 use crate::core::streaming::heuristics;
 use crate::core::streaming::stream::{StreamItem, StreamOptions};
 use crate::core::streaming::symbols::Symbols;
-
-/// A model an algorithm emits. Models use interned ids; `to_json` resolves them to names.
-pub trait StreamModel {
-    fn to_json(&self, symbols: &Symbols) -> serde_json::Value;
-}
 
 /// A buffer an algorithm declares.
 #[derive(Clone, Debug)]
@@ -226,13 +222,15 @@ impl<'a> BuildContext<'a> {
 pub trait OnlineBufferAlgorithm: Sized + Send + 'static {
     /// Parameters of the algorithm (not of its buffers).
     type Params: Serialize + DeserializeOwned + Default;
-    type Model: StreamModel;
+    /// The emitted model: a model type of `crate::models`.
+    type Model: Serialize;
 
     /// The registered key.
     const KEY: &'static str;
     const LABEL: &'static str;
     const DESCRIPTION: &'static str;
-    const MODEL_LABEL: &'static str;
+    /// The kind of the emitted model.
+    const MODEL: ModelKind;
     /// The item kinds the algorithm uses; replays include these by default.
     const STREAM: StreamOptions = StreamOptions::EVENTS;
 
@@ -242,8 +240,9 @@ pub trait OnlineBufferAlgorithm: Sized + Send + 'static {
     /// `upd`: processes an item, changing the buffers only with `ins` and `del`.
     fn update(&mut self, item: &StreamItem);
 
-    /// `emit`: the current model, computed from the buffers.
-    fn emit(&self) -> Self::Model;
+    /// `emit`: the current model, computed from the buffers. Buffers hold interned ids; `symbols`
+    /// resolves them to names.
+    fn emit(&self, symbols: &Symbols) -> Self::Model;
 
     /// The status of every buffer (including those of its parts).
     fn buffers(&self) -> Vec<BufferStatus>;

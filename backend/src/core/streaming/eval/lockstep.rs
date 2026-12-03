@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::streaming::algorithms;
 use crate::core::streaming::framework::{
-    BufferStatus, BuildOptions, ConfigError, Memory, OnlineAlgorithm, RunConfig,
+    BufferStatus, BuildOptions, ConfigError, EmittedModel, Memory, OnlineAlgorithm, RunConfig,
+    agree,
 };
 use crate::core::streaming::stream::Stream;
 use crate::models::ocel::OCEL;
@@ -51,9 +52,9 @@ pub struct Checkpoint {
     pub step_nanos: u128,
     pub memory: Memory,
     pub buffers: Vec<BufferStatus>,
-    pub model: Option<serde_json::Value>,
-    pub reference_model: Option<serde_json::Value>,
-    /// Whether the model equals the reference model.
+    pub models: Option<Vec<EmittedModel>>,
+    pub reference_models: Option<Vec<EmittedModel>>,
+    /// Whether the models equal the reference models (see [`EmittedModel::agrees_with`]).
     pub agrees: Option<bool>,
 }
 
@@ -128,16 +129,16 @@ fn checkpoint(
     options: &EvalOptions,
     step_nanos: u128,
 ) -> Checkpoint {
-    let model = run.emit_json(&stream.symbols);
-    let reference_model = reference.map(|r| r.emit_json(&stream.symbols));
+    let models = run.emit(&stream.symbols);
+    let reference_models = reference.map(|r| r.emit(&stream.symbols));
     Checkpoint {
         position: run.position(),
         step_nanos,
         memory: run.memory(),
         buffers: run.buffers(),
-        agrees: reference_model.as_ref().map(|r| *r == model),
-        model: options.models.then_some(model),
-        reference_model: reference_model.filter(|_| options.models),
+        agrees: reference_models.as_ref().map(|r| agree(&models, r)),
+        models: options.models.then_some(models),
+        reference_models: reference_models.filter(|_| options.models),
     }
 }
 
@@ -177,7 +178,7 @@ mod tests {
         let report = evaluate(&log(), &config(10), options).unwrap();
         let positions: Vec<_> = report.checkpoints.iter().map(|c| c.position).collect();
         assert_eq!(positions, [3, 4]);
-        assert!(report.checkpoints[0].model.is_none());
+        assert!(report.checkpoints[0].models.is_none());
     }
 
     #[test]

@@ -11,7 +11,6 @@
 //! - [`heuristics`]: FIFO, LRU, LFU, LFU-DA, random replacement and the lifecycle heuristic.
 //! - [`components`]: reusable parts of algorithms, e.g. the object buffer.
 //! - [`algorithms`]: online buffer algorithms, e.g. directly-follows (`A_df`).
-//! - [`models`]: the models they emit.
 //! - [`eval`]: evaluation and debugging runs on replayed OCELs.
 //! - [`cli`]: `backend stream …` for evaluation scripts.
 //!
@@ -27,6 +26,5 @@ pub mod components;
 pub mod eval;
 pub mod framework;
 pub mod heuristics;
-pub mod models;
 pub mod stream;
 pub mod symbols;
