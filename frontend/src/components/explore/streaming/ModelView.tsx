@@ -1,68 +1,103 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { scaleOrdinal } from '@visx/scale';
-import LiveDf2Graph from '~/components/graph_visualization/LiveDf2Graph';
+import OcdfgView from '~/components/explore/streaming/OcdfgView';
 import OCPT from '~/components/ocpt/OCPT';
-import { ocdfgToLiveGraph, summarizeOcdfg } from '~/lib/explore/streamingModels';
+import type { Skeleton } from '~/lib/explore/ocdfgLayout';
 import { addIdsToTree } from '~/lib/ocpt/ocptAddIds';
 import type { ModelKind, OcDfgModel } from '~/types/streaming.types';
 
 interface ModelViewProps {
     kind: ModelKind;
     data: unknown;
+    /** For OC-DFGs: the union of the models of the run, which fixes the layout. */
+    skeleton?: Skeleton;
+    reference?: unknown;
+    /** For OC-DFGs: draw the difference to the reference. */
+    showDiff?: boolean;
+    colorOf: (objectType: string) => string;
     width: number;
     height: number;
-    /** The compact view inside a node. */
-    minimized?: boolean;
+    /** The small view inside a node. */
+    compact?: boolean;
+    /** For OC-DFGs: share of the arcs drawn, most frequent first. */
+    pathShare?: number;
+    onPathShare?: (share: number) => void;
 }
 
-const TreePreview = ({ node, depth = 0 }: { node: any; depth?: number }) => {
-    const isOperator = !!node.children;
-    const label = isOperator ? node.value?.operator || 'op' : node.value?.activity;
+/** Share of OC-DFG arcs drawn by default. */
+export const DEFAULT_PATH_SHARE = 0.3;
+
+interface OcptData {
+    ots: string[];
+    hierarchy: unknown;
+}
+
+/**
+ * The OCPT drawn by the OCPT viewer, with the pipeline's object type colors. The tree object is
+ * kept as long as the tree is the same, so emissions that do not change it do not redraw it.
+ */
+const LiveOcpt = ({
+    data,
+    colorOf,
+    width,
+    height,
+}: {
+    data: OcptData;
+    colorOf: (ot: string) => string;
+    width: number;
+    height: number;
+}) => {
+    const json = JSON.stringify(data.hierarchy);
+    const cache = useRef<{ json: string; tree: ReturnType<typeof addIdsToTree> } | null>(null);
+    if (cache.current?.json !== json) cache.current = { json, tree: addIdsToTree(data.hierarchy as never) };
+    const tree = cache.current.tree;
+    const otsKey = data.ots.join(',');
+    const colorScale = useMemo(
+        () => scaleOrdinal<string, string>({ domain: data.ots, range: data.ots.map(colorOf) }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [otsKey, colorOf]
+    );
     return (
-        <div className="ml-2 border-l border-slate-200 pl-1 mt-0.5">
-            <div className={`text-[9px] truncate ${isOperator ? 'font-bold text-blue-600' : 'text-slate-600'}`}>
-                {label}
-            </div>
-            {node.children?.map((child: any, i: number) => <TreePreview key={i} node={child} depth={depth + 1} />)}
+        <div style={{ width, height }} className="relative nodrag nowheel bg-white rounded">
+            <OCPT treeData={tree} colorScale={colorScale} filteredObjectTypes={[]} showDetails={true} fitToContainer />
         </div>
     );
 };
 
 /** Renders an emitted model by its kind. */
-const ModelView = ({ kind, data, width, height, minimized = false }: ModelViewProps) => {
-    const graph = useMemo(() => (kind === 'ocdfg' ? ocdfgToLiveGraph(data as OcDfgModel) : null), [kind, data]);
-    const tree = useMemo(() => {
-        const hierarchy = kind === 'ocpt' ? (data as any)?.hierarchy : null;
-        return hierarchy ? addIdsToTree(hierarchy) : null;
-    }, [kind, data]);
-    const colorScale = useMemo(() => scaleOrdinal<string, string>({ domain: [], range: [] }), []);
-
+const ModelView = ({
+    kind,
+    data,
+    skeleton,
+    reference,
+    showDiff,
+    colorOf,
+    width,
+    height,
+    compact,
+    pathShare = DEFAULT_PATH_SHARE,
+    onPathShare,
+}: ModelViewProps) => {
     if (kind === 'ocdfg') {
-        const summary = summarizeOcdfg(data as OcDfgModel);
+        if (!skeleton) return null;
         return (
-            <div className="flex flex-col gap-1">
-                <div style={{ width, height }} className="relative">
-                    <LiveDf2Graph data={graph} width={width} height={height} isMinimized={minimized} />
-                </div>
-                <p className="text-[9px] text-slate-400">
-                    {summary.objectTypes} object types · {summary.activities} activities · {summary.arcs} arcs
-                </p>
-            </div>
+            <OcdfgView
+                model={data as OcDfgModel}
+                skeleton={skeleton}
+                reference={reference as OcDfgModel | undefined}
+                showDiff={showDiff}
+                colorOf={colorOf}
+                width={width}
+                height={height}
+                compact={compact}
+                pathShare={pathShare}
+                onPathShare={onPathShare}
+            />
         );
     }
-    if (!tree) return <p className="text-[10px] text-slate-400 italic">No tree yet</p>;
-    if (minimized) {
-        return (
-            <div className="bg-white rounded p-2 border border-slate-100 overflow-auto" style={{ maxHeight: height }}>
-                <TreePreview node={(data as any).hierarchy} />
-            </div>
-        );
-    }
-    return (
-        <div style={{ width, height }} className="relative">
-            <OCPT treeData={tree} colorScale={colorScale} filteredObjectTypes={[]} showDetails={true} />
-        </div>
-    );
+    const ocpt = data as OcptData | undefined;
+    if (!ocpt?.hierarchy) return <p className="text-[10px] text-slate-400 italic">No tree yet</p>;
+    return <LiveOcpt data={ocpt} colorOf={colorOf} width={width} height={height} />;
 };
 
 export default ModelView;

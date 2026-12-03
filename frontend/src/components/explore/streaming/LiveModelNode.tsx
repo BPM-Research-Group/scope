@@ -1,8 +1,9 @@
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
+import { ParentSize } from '@visx/responsive';
 import type { NodeProps } from '@xyflow/react';
 import { Position } from '@xyflow/react';
 import { format } from 'date-fns';
-import { CheckCircle2, Loader2, Maximize2, Radio, Save, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, Maximize2, Radio, Save, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '~/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '~/components/ui/dialog';
@@ -10,21 +11,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~
 import { Slider } from '~/components/ui/slider';
 import { Switch } from '~/components/ui/switch';
 import BaseMinerNode from '~/components/explore/miner/BaseMinerNode';
-import ModelView from '~/components/explore/streaming/ModelView';
+import ModelView, { DEFAULT_PATH_SHARE } from '~/components/explore/streaming/ModelView';
+import { useObjectTypeColors } from '~/hooks/explore/useObjectTypeColors';
 import { useStreamingCatalog } from '~/hooks/explore/useStreamingCatalog';
 import { useExploreFlowStore } from '~/stores/exploreStore';
 import { modelOf, type RunSnapshot, useStreamingStore } from '~/stores/streamingStore';
 import { saveOcpt } from '~/services/api';
 import { handleMinerOutput } from '~/lib/explore/flowActions';
+import { skeletonOf } from '~/lib/explore/ocdfgLayout';
 import { algorithmOf, type OnlineMinerNodeConfig, upstreamOfType } from '~/lib/explore/streaming';
-import { diffOcdfg } from '~/lib/explore/streamingModels';
+import { changeIndices, diffOcdfg, structureKey } from '~/lib/explore/streamingModels';
 import { MinerNode } from '~/types/explore/nodes';
 import { type ModelKind, modelKindLabels, type OcDfgModel } from '~/types/streaming.types';
 
 interface LiveModelConfig {
     modelKind?: ModelKind;
-    /** Show the model of the unbounded reference run next to it. */
+    /** Compare with the model of the unbounded reference run. */
     showReference?: boolean;
+    /** Share of OC-DFG arcs drawn. */
+    pathShare?: number;
 }
 
 const formatTime = (time: string | null) => {
@@ -38,15 +43,24 @@ const formatTime = (time: string | null) => {
 
 interface TimelineProps {
     history: RunSnapshot[];
+    /** History indices where the model's structure changed. */
+    changes: number[];
     /** The selected index, or null to follow the latest emission. */
     index: number | null;
     onChange: (index: number | null) => void;
 }
 
-/** Scrubs through the recorded emissions of a run. */
-const Timeline = ({ history, index, onChange }: TimelineProps) => {
+/**
+ * Scrubs through the recorded emissions of a run. Ticks mark the emissions where the model's
+ * structure changed; the arrows jump between them.
+ */
+const Timeline = ({ history, changes, index, onChange }: TimelineProps) => {
     const shown = index ?? history.length - 1;
     const snapshot = history[shown];
+    const last = history.length - 1;
+    const select = (i: number) => onChange(i >= last ? null : Math.max(0, i));
+    const previous = [...changes].reverse().find((c) => c < shown);
+    const next = changes.find((c) => c > shown);
     return (
         <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between text-[10px]">
@@ -54,22 +68,54 @@ const Timeline = ({ history, index, onChange }: TimelineProps) => {
                     item {snapshot?.position ?? 0}
                     {snapshot?.time && <span className="text-slate-400"> · {formatTime(snapshot.time)}</span>}
                 </span>
-                <button
-                    className={`flex items-center gap-1 font-semibold ${index === null ? 'text-red-500' : 'text-slate-400 hover:text-slate-600'}`}
-                    onClick={() => onChange(null)}
-                >
-                    <Radio className="h-3 w-3" /> Live
-                </button>
+                <span className="flex items-center gap-1">
+                    <button
+                        className="nodrag text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                        disabled={previous === undefined}
+                        onClick={() => previous !== undefined && select(previous)}
+                        title="Previous change"
+                    >
+                        <ChevronLeft className="h-3 w-3" />
+                    </button>
+                    <span className="text-[9px] text-slate-400" title="Emissions that changed the structure">
+                        {changes.length} changes
+                    </span>
+                    <button
+                        className="nodrag text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                        disabled={next === undefined}
+                        onClick={() => next !== undefined && select(next)}
+                        title="Next change"
+                    >
+                        <ChevronRight className="h-3 w-3" />
+                    </button>
+                    <button
+                        className={`nodrag ml-1 flex items-center gap-1 font-semibold ${index === null ? 'text-red-500' : 'text-slate-400 hover:text-slate-600'}`}
+                        onClick={() => onChange(null)}
+                    >
+                        <Radio className="h-3 w-3" /> Live
+                    </button>
+                </span>
             </div>
             {history.length > 1 && (
-                <Slider
-                    className="nodrag py-1 cursor-pointer"
-                    min={0}
-                    max={history.length - 1}
-                    step={1}
-                    value={[shown]}
-                    onValueChange={(value) => onChange(value[0] === history.length - 1 ? null : value[0])}
-                />
+                <div className="relative">
+                    <div className="absolute inset-x-0 top-0 h-1.5 pointer-events-none">
+                        {changes.map((c) => (
+                            <span
+                                key={c}
+                                className="absolute top-0 w-px h-1.5 bg-blue-400"
+                                style={{ left: `${(c / last) * 100}%` }}
+                            />
+                        ))}
+                    </div>
+                    <Slider
+                        className="nodrag pt-2 pb-1 cursor-pointer"
+                        min={0}
+                        max={last}
+                        step={1}
+                        value={[shown]}
+                        onValueChange={(value) => select(value[0])}
+                    />
+                </div>
             )}
         </div>
     );
@@ -83,6 +129,8 @@ interface ReferenceComparisonProps {
     extra?: string[];
     showReference: boolean;
     onShowReference: (checked: boolean) => void;
+    /** Label of the comparison switch. */
+    toggleLabel: string;
 }
 
 const ArcList = ({ title, arcs, className }: { title: string; arcs: string[]; className: string }) =>
@@ -107,6 +155,7 @@ const ReferenceComparison = ({
     extra = [],
     showReference,
     onShowReference,
+    toggleLabel,
 }: ReferenceComparisonProps) => (
     <div className="flex flex-col gap-1 bg-slate-50 rounded border border-slate-100 p-1.5">
         <div className="flex items-center justify-between">
@@ -117,7 +166,7 @@ const ReferenceComparison = ({
                 {agrees ? 'Equal to the unbounded run' : 'Differs from the unbounded run'}
             </span>
             <span className="flex items-center gap-1 text-[9px] text-slate-500">
-                Side by side
+                {toggleLabel}
                 <Switch className="scale-75" checked={showReference} onCheckedChange={onShowReference} />
             </span>
         </div>
@@ -132,8 +181,9 @@ const ReferenceComparison = ({
  */
 const LiveModelNode = memo<NodeProps<MinerNode>>((props) => {
     const { id, data } = props;
-    const { modelKind, showReference = false } = data as unknown as LiveModelConfig;
+    const { modelKind, showReference = false, pathShare = DEFAULT_PATH_SHARE } = data as unknown as LiveModelConfig;
     const updateNodeData = useExploreFlowStore((s) => s.updateNodeData);
+    const setPathShare = (share: number) => updateNodeData(id, { pathShare: share });
     const miner = useExploreFlowStore((s) => upstreamOfType(id, 'onlineMinerNode', s.nodes, s.edges));
     const run = useStreamingStore((s) => (miner ? s.runs[miner.id] : undefined));
     const { data: catalog } = useStreamingCatalog();
@@ -145,8 +195,25 @@ const LiveModelNode = memo<NodeProps<MinerNode>>((props) => {
     const kinds: ModelKind[] = run?.info.model_kinds ?? algorithm?.models ?? [];
     const kind = modelKind && kinds.includes(modelKind) ? modelKind : kinds[kinds.length - 1];
 
-    const history = run?.history ?? [];
+    const history = useMemo(() => run?.history ?? [], [run?.history]);
     const snapshot = index !== null && index < history.length ? history[index] : run?.latest;
+    const colorOf = useObjectTypeColors(id);
+    const skeleton = useMemo(
+        () =>
+            kind === 'ocdfg'
+                ? skeletonOf(
+                      history.flatMap((h) => [
+                          modelOf(h.models, 'ocdfg') as OcDfgModel,
+                          modelOf(h.referenceModels, 'ocdfg') as OcDfgModel,
+                      ])
+                  )
+                : undefined,
+        [kind, history]
+    );
+    const changes = useMemo(
+        () => (kind ? changeIndices(history.map((h) => structureKey(kind, modelOf(h.models, kind)))) : []),
+        [kind, history]
+    );
     const model = kind ? modelOf(snapshot?.models, kind) : undefined;
     const reference = kind ? modelOf(snapshot?.referenceModels, kind) : undefined;
     const diff = kind === 'ocdfg' && reference != null ? diffOcdfg(model as OcDfgModel, reference as OcDfgModel) : null;
@@ -205,9 +272,23 @@ const LiveModelNode = memo<NodeProps<MinerNode>>((props) => {
                         </Button>
                     )}
                 </div>
-                {history.length > 0 && <Timeline history={history} index={index} onChange={setIndex} />}
+                {history.length > 0 && (
+                    <Timeline history={history} changes={changes} index={index} onChange={setIndex} />
+                )}
                 {kind && model != null ? (
-                    <ModelView kind={kind} data={model} width={250} height={200} minimized />
+                    <ModelView
+                        kind={kind}
+                        data={model}
+                        skeleton={skeleton}
+                        reference={reference}
+                        showDiff={showReference}
+                        colorOf={colorOf}
+                        pathShare={pathShare}
+                        onPathShare={setPathShare}
+                        width={330}
+                        height={kind === 'ocpt' ? 260 : 280}
+                        compact
+                    />
                 ) : (
                     <p className="text-[10px] text-slate-400 italic py-4 text-center">
                         Start the Event Stream to see the model evolve
@@ -220,6 +301,7 @@ const LiveModelNode = memo<NodeProps<MinerNode>>((props) => {
                         extra={diff?.extra}
                         showReference={showReference}
                         onShowReference={(checked) => updateNodeData(id, { showReference: checked })}
+                        toggleLabel={kind === 'ocdfg' ? 'Show difference' : 'Side by side'}
                     />
                 )}
                 {kind === 'ocpt' && model != null && (
@@ -249,37 +331,60 @@ const LiveModelNode = memo<NodeProps<MinerNode>>((props) => {
             ]}
             dropdownOptions={[]}
             customContent={
-                <div className="mt-2 border-t pt-2 w-[260px]">
+                <div className="mt-2 border-t pt-2 w-[340px]">
                     {renderContent()}
                     <Dialog open={isMaximized} onOpenChange={setIsMaximized}>
                         <DialogContent className="max-w-[95vw] w-[1200px] h-[85vh] flex flex-col p-0 gap-0 overflow-hidden">
                             <DialogHeader className="p-4 border-b bg-white">
                                 <DialogTitle>
-                                    {kind ? modelKindLabels[kind] : 'Model'} of {algorithm?.label ?? 'the online miner'}
+                                    {kind ? modelKindLabels[kind] : 'Model'} · {algorithm?.label ?? 'Online Miner'}
                                 </DialogTitle>
                             </DialogHeader>
                             <div className="px-4 py-2 border-b">
-                                {history.length > 0 && <Timeline history={history} index={index} onChange={setIndex} />}
+                                {history.length > 0 && (
+                                    <Timeline history={history} changes={changes} index={index} onChange={setIndex} />
+                                )}
                             </div>
                             <div className="flex-1 min-h-0 relative bg-slate-50/50">
-                                {kind && model != null && showReference && reference != null ? (
-                                    <div className="grid grid-cols-2 h-full divide-x">
-                                        <div className="flex flex-col">
-                                            <p className="text-xs font-semibold text-slate-600 px-3 pt-2">
-                                                Bounded run
-                                            </p>
-                                            <ModelView kind={kind} data={model} width={570} height={560} />
-                                        </div>
-                                        <div className="flex flex-col">
-                                            <p className="text-xs font-semibold text-slate-600 px-3 pt-2">
-                                                Unbounded reference
-                                            </p>
-                                            <ModelView kind={kind} data={reference} width={570} height={560} />
-                                        </div>
-                                    </div>
-                                ) : (
-                                    kind &&
-                                    model != null && <ModelView kind={kind} data={model} width={1150} height={600} />
+                                {kind && model != null && (
+                                    <ParentSize>
+                                        {({ width, height }) =>
+                                            kind === 'ocpt' && showReference && reference != null ? (
+                                                <div className="grid grid-cols-2 h-full divide-x">
+                                                    {[
+                                                        ['Bounded run', model],
+                                                        ['Unbounded reference', reference],
+                                                    ].map(([label, data]) => (
+                                                        <div key={label as string} className="flex flex-col">
+                                                            <p className="text-xs font-semibold text-slate-600 px-3 pt-2">
+                                                                {label as string}
+                                                            </p>
+                                                            <ModelView
+                                                                kind={kind}
+                                                                data={data}
+                                                                colorOf={colorOf}
+                                                                width={width / 2}
+                                                                height={height - 28}
+                                                            />
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <ModelView
+                                                    kind={kind}
+                                                    data={model}
+                                                    skeleton={skeleton}
+                                                    reference={reference}
+                                                    showDiff={showReference}
+                                                    colorOf={colorOf}
+                                                    pathShare={pathShare}
+                                                    onPathShare={setPathShare}
+                                                    width={width}
+                                                    height={height}
+                                                />
+                                            )
+                                        }
+                                    </ParentSize>
                                 )}
                             </div>
                         </DialogContent>
