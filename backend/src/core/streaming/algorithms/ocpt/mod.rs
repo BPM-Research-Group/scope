@@ -26,7 +26,8 @@ use miner::{HeuristicsConfig, MinerState};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct OcptMinerParams {
-    /// Forget an object set of a divergence check once it was seen to diverge.
+    /// Forget an object set of a divergence check once it was seen to diverge (always on in the
+    /// event-stream module).
     pub free_memory: bool,
     /// Run the miner's cleanup heuristics.
     pub use_heuristics: bool,
@@ -53,7 +54,12 @@ pub struct OcptMiner {
 impl OcptMiner {
     pub const KEY: &'static str = "ocpt";
 
-    pub fn new(params: OcptMinerParams) -> Self {
+    pub fn new(mut params: OcptMinerParams) -> Self {
+        // The unified heuristic decides per object when to forget it, so it runs on every event
+        // (as the event-stream module always configured it); the interval only applies otherwise.
+        if params.heuristics.use_unified_heuristics {
+            params.heuristics.cleanup_interval = 1;
+        }
         Self {
             state: MinerState {
                 free_memory: params.free_memory,

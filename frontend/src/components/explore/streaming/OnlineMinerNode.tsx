@@ -8,6 +8,7 @@ import { Switch } from '~/components/ui/switch';
 import BaseMinerNode from '~/components/explore/miner/BaseMinerNode';
 import BufferMonitor from '~/components/explore/streaming/BufferMonitor';
 import BufferSettings from '~/components/explore/streaming/BufferSettings';
+import OcptSettings from '~/components/explore/streaming/OcptSettings';
 import ParamsForm from '~/components/explore/streaming/ParamsForm';
 import { useStreamingCatalog } from '~/hooks/explore/useStreamingCatalog';
 import { useExploreFlowStore } from '~/stores/exploreStore';
@@ -98,11 +99,19 @@ const OnlineMinerNode = memo<NodeProps<MinerNode>>((props) => {
                 <SectionToggle open={showConfig} onToggle={() => setShowConfig(!showConfig)} label="Configuration" />
                 {showConfig && algorithm && (
                     <div className="flex flex-col gap-2 bg-slate-50 p-2 rounded border border-slate-100">
-                        <ParamsForm
-                            value={streamConfig.params ?? algorithm.default_params}
-                            disabled={isReplaying}
-                            onChange={(params) => setConfig({ params })}
-                        />
+                        {algorithm.key === 'ocpt' ? (
+                            <OcptSettings
+                                value={streamConfig.params ?? algorithm.default_params}
+                                disabled={isReplaying}
+                                onChange={(params) => setConfig({ params })}
+                            />
+                        ) : (
+                            <ParamsForm
+                                value={streamConfig.params ?? algorithm.default_params}
+                                disabled={isReplaying}
+                                onChange={(params) => setConfig({ params })}
+                            />
+                        )}
                         {algorithm.kind === 'buffered' && (
                             <>
                                 <div className="flex items-center justify-between">
