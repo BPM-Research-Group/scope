@@ -1,9 +1,7 @@
-import { useMemo, useRef } from 'react';
-import { scaleOrdinal } from '@visx/scale';
 import OcdfgView from '~/components/explore/streaming/OcdfgView';
-import OCPT from '~/components/ocpt/OCPT';
+import OcptView from '~/components/explore/streaming/OcptView';
 import type { Skeleton } from '~/lib/explore/ocdfgLayout';
-import { addIdsToTree } from '~/lib/ocpt/ocptAddIds';
+import type { OcptData } from '~/lib/explore/ocptLayout';
 import type { ModelKind, OcDfgModel } from '~/types/streaming.types';
 
 interface ModelViewProps {
@@ -26,43 +24,6 @@ interface ModelViewProps {
 
 /** Share of OC-DFG arcs drawn by default. */
 export const DEFAULT_PATH_SHARE = 0.3;
-
-interface OcptData {
-    ots: string[];
-    hierarchy: unknown;
-}
-
-/**
- * The OCPT drawn by the OCPT viewer, with the pipeline's object type colors. The tree object is
- * kept as long as the tree is the same, so emissions that do not change it do not redraw it.
- */
-const LiveOcpt = ({
-    data,
-    colorOf,
-    width,
-    height,
-}: {
-    data: OcptData;
-    colorOf: (ot: string) => string;
-    width: number;
-    height: number;
-}) => {
-    const json = JSON.stringify(data.hierarchy);
-    const cache = useRef<{ json: string; tree: ReturnType<typeof addIdsToTree> } | null>(null);
-    if (cache.current?.json !== json) cache.current = { json, tree: addIdsToTree(data.hierarchy as never) };
-    const tree = cache.current.tree;
-    const otsKey = data.ots.join(',');
-    const colorScale = useMemo(
-        () => scaleOrdinal<string, string>({ domain: data.ots, range: data.ots.map(colorOf) }),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [otsKey, colorOf]
-    );
-    return (
-        <div style={{ width, height }} className="relative nodrag nowheel bg-white rounded">
-            <OCPT treeData={tree} colorScale={colorScale} filteredObjectTypes={[]} showDetails={true} fitToContainer />
-        </div>
-    );
-};
 
 /** Renders an emitted model by its kind. */
 const ModelView = ({
@@ -97,7 +58,7 @@ const ModelView = ({
     }
     const ocpt = data as OcptData | undefined;
     if (!ocpt?.hierarchy) return <p className="text-[10px] text-slate-400 italic">No tree yet</p>;
-    return <LiveOcpt data={ocpt} colorOf={colorOf} width={width} height={height} />;
+    return <OcptView data={ocpt} colorOf={colorOf} width={width} height={height} compact={compact} />;
 };
 
 export default ModelView;

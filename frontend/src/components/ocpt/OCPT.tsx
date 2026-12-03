@@ -27,8 +27,6 @@ export type OCPTProps = {
     isIdentityOcpt?: boolean;
     onExportReady?: (exportFn: () => void) => void;
     isForestMode?: boolean; // for the process forest mode toggle
-    /** Center the tree in its own container instead of the window (for embedded views). */
-    fitToContainer?: boolean;
 };
 
 const defaultMargin = { top: 30, left: 30, right: 30, bottom: 70 };
@@ -49,7 +47,6 @@ const OCPTContent: React.FC<OCPTContentProps> = ({
     isIdentityOcpt,
     onExportReady,
     isForestMode,
-    fitToContainer,
 }) => {
     const [hoveredNode, setHoveredNode] = useState<HierarchyPointNode<Node> | null>(null);
     const [clickedNode, setClickedNode] = useState<HierarchyPointNode<Node> | null>(null);
@@ -147,32 +144,6 @@ const OCPTContent: React.FC<OCPTContentProps> = ({
         onExportReady?.(exportSvg);
     }, [exportSvg, onExportReady]);
 
-    // Embedded views: fit the drawn tree into the container whenever the tree or the size changes.
-    const zoomRef = useRef<ProvidedZoom<SVGSVGElement> | null>(null);
-    useEffect(() => {
-        if (!fitToContainer || !tree || width === 0 || height === 0) return;
-        const frame = requestAnimationFrame(() => {
-            const group = treeGroupRef.current;
-            const zoom = zoomRef.current;
-            if (!group || !zoom) return;
-            const box = group.getBBox();
-            if (box.width === 0 || box.height === 0) return;
-            const pad = 16;
-            const k = Math.min((width - 2 * pad) / box.width, (height - 2 * pad) / box.height, 1.5);
-            const cx = margin.left + box.x + box.width / 2;
-            const cy = margin.top + box.y + box.height / 2;
-            zoom.setTransformMatrix({
-                scaleX: k,
-                scaleY: k,
-                translateX: width / 2 - k * cx,
-                translateY: height / 2 - k * cy,
-                skewX: 0,
-                skewY: 0,
-            });
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [fitToContainer, tree, width, height, margin]);
-
     if (width === 0 || height === 0) return null;
 
     const scale = 0.8;
@@ -216,7 +187,7 @@ const OCPTContent: React.FC<OCPTContentProps> = ({
                     {(
                         zoom: ProvidedZoom<SVGSVGElement> & { isDragging: boolean; transformMatrix: TransformMatrix }
                     ) => (
-                        <div className="relative w-full h-full" ref={() => (zoomRef.current = zoom)}>
+                        <div className="relative w-full h-full">
                             <svg
                                 xmlns="http://www.w3.org/2000/svg"
                                 width={width}

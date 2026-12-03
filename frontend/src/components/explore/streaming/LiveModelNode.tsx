@@ -294,7 +294,7 @@ const LiveModelNode = memo<NodeProps<MinerNode>>((props) => {
                         pathShare={pathShare}
                         onPathShare={setPathShare}
                         width={330}
-                        height={kind === 'ocpt' ? 260 : 280}
+                        height={kind === 'ocpt' ? 330 : 280}
                         compact
                     />
                 ) : (
