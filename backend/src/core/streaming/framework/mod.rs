@@ -1,0 +1,26 @@
+//! The framework: buffers, heuristics and the clock of a run.
+//!
+//! A buffer `B = (c, H)` holds at most `c` keys. Algorithms change it only with `ins` and `del`.
+//! `ins` of a new key into a full buffer asks the heuristic `H` for a key to evict and returns the
+//! evicted entry. A heuristic sees the buffer's content and its own private buffers, and updates
+//! the latter on every insertion, eviction and deletion of the buffer it serves.
+
+mod buffer;
+mod clock;
+mod heuristic;
+
+pub use buffer::{Buffer, BufferStats, BufferStatus, Memory};
+pub use clock::Clock;
+pub use heuristic::{ContentView, HasLifecycle, Heuristic, Lifecycle, PrivateMap};
+
+use std::fmt::Debug;
+use std::hash::Hash;
+
+/// Requirements on buffer keys. `Ord` is the fixed order that breaks ties between equally ranked
+/// keys, so that runs are deterministic.
+pub trait Key: Clone + Eq + Hash + Ord + Debug + Send + 'static {}
+impl<T: Clone + Eq + Hash + Ord + Debug + Send + 'static> Key for T {}
+
+/// Requirements on buffer values.
+pub trait Value: Clone + Debug + Send + 'static {}
+impl<T: Clone + Debug + Send + 'static> Value for T {}
