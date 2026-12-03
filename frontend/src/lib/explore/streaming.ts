@@ -112,3 +112,32 @@ export const migrateStreamingNode = (node: ExploreNode): ExploreNode => {
     }
     return node;
 };
+
+/** The Online Miner nodes connected directly into a node. */
+export const minersInto = (nodeId: string, nodes: ExploreNode[], edges: Edge[]): ExploreNode[] =>
+    edges
+        .filter((e) => e.target === nodeId)
+        .map((e) => nodes.find((n) => n.id === e.source))
+        .filter((n): n is ExploreNode => n?.type === 'onlineMinerNode');
+
+/** A short description of a run configuration, e.g. "OC-DFG · obj 300 lru". */
+export const describeRun = (config: RunConfig | undefined, algorithm: AlgorithmInfo | undefined): string => {
+    if (!config) return 'Online Miner';
+    const label = algorithm?.label ?? config.algorithm;
+    if (config.unbounded) return `${label} · unbounded`;
+    if (algorithm?.kind === 'buffered') {
+        const changed = algorithm.buffers
+            .map((b) => ({ name: b.name, default: b.default_capacity, config: config.buffers?.[b.name] }))
+            .filter((b) => b.config && (b.config.capacity !== b.default || b.config.heuristic.name !== 'fifo'))
+            .map((b) => `${b.name} ${b.config!.capacity} ${b.config!.heuristic.name}`);
+        return `${label} · ${changed.length > 0 ? changed.join(', ') : 'default buffers'}`;
+    }
+    const params = config.params as
+        | { use_heuristics?: boolean; heuristics?: { use_unified_heuristics?: boolean } }
+        | undefined;
+    if (params?.use_heuristics !== undefined) {
+        const kind = params.heuristics?.use_unified_heuristics === false ? 'classic' : 'unified';
+        return `${label} · ${params.use_heuristics ? `${kind} heuristics` : 'no heuristics'}`;
+    }
+    return label;
+};

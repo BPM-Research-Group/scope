@@ -95,3 +95,111 @@ export const downloadJson = (name: string, value: unknown) => {
     link.click();
     URL.revokeObjectURL(url);
 };
+
+/** Arc recall per object type at each checkpoint (null where the reference lacks the type). */
+export const recallPerType = (
+    report: EvalReport
+): { objectTypes: string[]; rows: Record<string, (number | null)[]> } => {
+    const rows: Record<string, (number | null)[]> = {};
+    const types = new Set<string>();
+    for (const checkpoint of report.checkpoints) {
+        const reference = modelOf(checkpoint.reference_models, 'ocdfg') as OcDfgModel | undefined;
+        for (const ot of Object.keys(reference?.object_type_to_dfg ?? {})) types.add(ot);
+    }
+    const objectTypes = [...types].sort();
+    for (const ot of objectTypes) rows[ot] = [];
+    for (const checkpoint of report.checkpoints) {
+        const model = modelOf(checkpoint.models, 'ocdfg') as OcDfgModel | undefined;
+        const reference = modelOf(checkpoint.reference_models, 'ocdfg') as OcDfgModel | undefined;
+        for (const ot of objectTypes) {
+            const ref = reference?.object_type_to_dfg[ot]?.directly_follows_relations ?? [];
+            if (ref.length === 0) {
+                rows[ot].push(null);
+                continue;
+            }
+            const own = new Set(
+                (model?.object_type_to_dfg[ot]?.directly_follows_relations ?? []).map(([[a, b]]) => `${a}|${b}`)
+            );
+            rows[ot].push(ref.filter(([[a, b]]) => own.has(`${a}|${b}`)).length / ref.length);
+        }
+    }
+    return { objectTypes, rows };
+};
+
+export interface MissingArc {
+    objectType: string;
+    from: string;
+    to: string;
+    /** Checkpoints where the reference has the arc. */
+    inReference: number;
+    /** Of those, the checkpoints where the model lacks it. */
+    missing: number;
+    /** Position of the first checkpoint that lacks it. */
+    firstMissing: number;
+}
+
+/** The reference arcs the model lacks most often, most often first. */
+export const missingArcs = (report: EvalReport): MissingArc[] => {
+    const arcs = new Map<string, MissingArc>();
+    for (const checkpoint of report.checkpoints) {
+        const model = modelOf(checkpoint.models, 'ocdfg') as OcDfgModel | undefined;
+        const reference = modelOf(checkpoint.reference_models, 'ocdfg') as OcDfgModel | undefined;
+        for (const [ot, dfg] of Object.entries(reference?.object_type_to_dfg ?? {})) {
+            const own = new Set(
+                (model?.object_type_to_dfg[ot]?.directly_follows_relations ?? []).map(([[a, b]]) => `${a}|${b}`)
+            );
+            for (const [[from, to]] of dfg.directly_follows_relations) {
+                const key = `${ot}|${from}|${to}`;
+                const arc = arcs.get(key) ?? {
+                    objectType: ot,
+                    from,
+                    to,
+                    inReference: 0,
+                    missing: 0,
+                    firstMissing: -1,
+                };
+                arc.inReference += 1;
+                if (!own.has(`${from}|${to}`)) {
+                    arc.missing += 1;
+                    if (arc.firstMissing < 0) arc.firstMissing = checkpoint.position;
+                }
+                arcs.set(key, arc);
+            }
+        }
+    }
+    return [...arcs.values()]
+        .filter((a) => a.missing > 0)
+        .sort((a, b) => b.missing / b.inReference - a.missing / a.inReference || b.missing - a.missing);
+};
+
+/** Fill of each buffer (size / capacity) at each checkpoint. */
+export const bufferFill = (report: EvalReport): Record<string, (number | null)[]> => {
+    const fill: Record<string, (number | null)[]> = {};
+    report.checkpoints.forEach((checkpoint, i) => {
+        for (const buffer of checkpoint.buffers) {
+            fill[buffer.name] ??= Array(i).fill(null);
+            fill[buffer.name].push(buffer.capacity ? buffer.size / buffer.capacity : null);
+        }
+    });
+    return fill;
+};
+
+/** Items per second over the whole run. */
+export const throughput = (report: EvalReport): number | null => {
+    const seconds = report.checkpoints.reduce((n, c) => n + c.step_nanos, 0) / 1e9;
+    return seconds > 0 ? report.items / seconds : null;
+};
+
+/** The smallest capacity whose mean arc recall (else agreement) reaches the target, per heuristic. */
+export const smallestSufficient = <T extends { heuristic: string; capacity: number; summary: RunSummary }>(
+    rows: T[],
+    target: number
+): Record<string, number | null> => {
+    const result: Record<string, number | null> = {};
+    for (const row of [...rows].sort((a, b) => a.capacity - b.capacity)) {
+        result[row.heuristic] ??= null;
+        const quality = row.summary.meanArcRecall ?? row.summary.agreementRate;
+        if (result[row.heuristic] == null && quality != null && quality >= target) result[row.heuristic] = row.capacity;
+    }
+    return result;
+};
