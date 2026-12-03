@@ -7,7 +7,6 @@ import { DnDProvider, useDnD } from '~/components/explore/DndContext';
 import ExploreSidebar from '~/components/explore/ExploreSidebar';
 import AbstractionFileNode from '~/components/explore/file/AbstractionFileNode';
 import ConformanceFileNode from '~/components/explore/file/ConformanceFileNode';
-import EventStreamNode from '~/components/explore/file/EventStreamNode';
 import FlowFileNode from '~/components/explore/file/FlowFileNode';
 import OcelCollectionNode from '~/components/explore/file/OcelCollectionNode';
 import OcelFileNode from '~/components/explore/file/OcelFileNode';
@@ -33,6 +32,8 @@ import ResourceMinerNode from '~/components/explore/miner/ResourceMinerNode';
 import SanityCheckMinerNode from '~/components/explore/miner/SanityCheckMinerNode';
 import { RefocusProgressPanel } from '~/components/explore/RefocusProgressPanel';
 import { RestoreDraftPanel } from '~/components/explore/RestoreDraftPanel';
+import EventStreamNode from '~/components/explore/streaming/EventStreamNode';
+import OnlineMinerNode from '~/components/explore/streaming/OnlineMinerNode';
 import { useConnections } from '~/hooks/explore/useConnections';
 import { useDragDrop } from '~/hooks/explore/useDragDrop';
 import { useNodeOperations } from '~/hooks/explore/useNodeOperations';
@@ -62,6 +63,7 @@ const nodeTypes = {
     eventStreamNode: EventStreamNode,
     df2StreamMinerNode: Df2StreamMinerNode,
     ocptStreamMinerNode: OcptStreamMinerNode,
+    onlineMinerNode: OnlineMinerNode,
     flowFileNode: FlowFileNode,
     kpiBuilderNode: KpiBuilderNode,
     caseClusteringMinerNode: CaseClusteringMinerNode,

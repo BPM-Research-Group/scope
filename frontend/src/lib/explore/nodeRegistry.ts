@@ -176,6 +176,12 @@ export const nodeRegistry = {
         allowedAssetTypes: ['ocelFile'],
         sidebar: { label: 'OCPT Stream Miner', icon: 'treePine', group: 'miners' },
     },
+    onlineMinerNode: {
+        category: 'miner',
+        allowedAssetTypes: ['ocelFile'],
+        inputs: [{ label: 'Event Stream', types: ['ocelFile'] }],
+        sidebar: { label: 'Online Miner', icon: 'cpu', group: 'streaming' },
+    },
     caseClusteringMinerNode: {
         category: 'miner',
         allowedAssetTypes: ['ocelCollectionFile'],

@@ -3,6 +3,7 @@ import {
     Activity,
     ChartBar,
     ChartNetwork,
+    Cpu,
     Database,
     File,
     FileCheck,
@@ -54,6 +55,7 @@ export const iconMap: Record<string, ComponentType<LucideProps>> = {
     scanEye: ScanEye,
     shieldCheck: ShieldCheck,
     zap: Zap,
+    cpu: Cpu,
     trees: Trees,
 };
 
