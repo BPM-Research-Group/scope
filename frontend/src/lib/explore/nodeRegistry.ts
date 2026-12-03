@@ -5,7 +5,7 @@ import type {
 } from '~/types/explore/nodeTypesCategories';
 import type { AssetType } from '~/types/files.types';
 
-export type SidebarGroup = 'files' | 'miners';
+export type SidebarGroup = 'files' | 'miners' | 'streaming';
 
 export interface SidebarGroupMeta {
     label: string;
@@ -30,6 +30,7 @@ export interface NodeRegistryEntry {
 export const sidebarGroups: Record<SidebarGroup, SidebarGroupMeta> = {
     files: { label: 'File Input', icon: 'file', menuClassName: 'flex flex-row flex-wrap gap-1' },
     miners: { label: 'Miner', icon: 'pickaxe', menuClassName: 'flex flex-row flex-wrap gap-1' },
+    streaming: { label: 'Streaming', icon: 'activity', menuClassName: 'flex flex-row flex-wrap gap-1' },
 };
 
 // satisfies ensures every file/miner node type has a registry entry.
@@ -76,7 +77,7 @@ export const nodeRegistry = {
     eventStreamNode: {
         category: 'file',
         allowedAssetTypes: ['ocelFile'],
-        sidebar: { label: 'Event Stream', icon: 'activity', group: 'files' },
+        sidebar: { label: 'Event Stream', icon: 'activity', group: 'streaming' },
     },
     flowFileNode: {
         category: 'file',

@@ -6,6 +6,13 @@ import { CaseNotionApiResponse } from '~/types/case_notion.types';
 import { ExtendedFile } from '~/types/files.types';
 import { OcptSchemaApi } from '~/types/ocpt/ocpt.types';
 import { ProcessForestResponse } from '~/types/processForest.types';
+import type {
+    EvalOptions,
+    EvalReport,
+    RunConfig,
+    StreamingCatalog,
+    StreamInfo,
+} from '~/types/streaming.types';
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_BACKEND_BASE_URL,
@@ -362,17 +369,30 @@ export const mineProcessForest = async (fileId: string): Promise<ProcessForestRe
     return response.data;
 };
 
-export const getEventStreamInit = async (
-    fileId: string
-): Promise<{ first_event: string; last_event: string; event_count: number }> => {
-    const response = await api.get(`v1/event_stream/init/${fileId}`);
+// Streaming endpoints (core::streaming)
+export const getStreamingCatalog = async (): Promise<StreamingCatalog> => {
+    const response = await api.get('v1/streaming/catalog');
+    return response.data;
+};
+
+export const getStreamInfo = async (fileId: string): Promise<StreamInfo> => {
+    const response = await api.get(`v1/streaming/info/${fileId}`);
+    return response.data;
+};
+
+export const runStreamEval = async (fileId: string, config: RunConfig, options: EvalOptions): Promise<EvalReport> => {
+    const response = await api.post('v1/streaming/eval', { file_id: fileId, config, options });
     return response.data;
 };
 
 export const saveOcpt = async (ocpt: any): Promise<{ file_id: string }> => {
-    const response = await api.post('v1/event_stream/save', ocpt);
+    const response = await api.post('v1/streaming/save_ocpt', ocpt);
     return response.data;
 };
+
+/** WebSocket URL of a replay session on an OCEL file. */
+export const streamingSessionUrl = (fileId: string): string =>
+    `${import.meta.env.VITE_BACKEND_BASE_URL.replace(/^http/, 'ws')}/v1/streaming/ws/${fileId}`;
 
 // OCPF to OCPN endpoints
 export type OcpnGenerationMode = 'optimized' | 'reference' | 'semantic';
