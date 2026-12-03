@@ -1,23 +1,27 @@
-//! The online OCPT miner of `core::event_stream` (which predates the framework) as an
-//! [`OnlineAlgorithm`], so it can run on the same streams as the buffer algorithms.
+//! The online OCPT miner (DF² with the inductive miner on snapshots).
 //!
-//! Its memory is not bounded by buffers: it reports no buffers and [`Memory::Unbounded`]. Its
-//! optional heuristics free memory on their own schedule.
+//! [`miner::MinerState`] keeps its state without configurable buffers; its optional heuristics
+//! forget inactive objects on their own schedule. [`OcptMiner`] runs it as an [`OnlineAlgorithm`]
+//! on the same streams as the buffer algorithms. It reports no buffers and [`Memory::Unbounded`].
+
+pub mod miner;
+#[cfg(test)]
+mod miner_tests;
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
 use super::{AlgorithmInfo, AlgorithmKind, Registered};
-use crate::core::event_stream::miner::{HeuristicsConfig, MinerState};
 use crate::core::streaming::framework::{BufferStatus, ConfigError, OnlineAlgorithm, RunConfig};
 use crate::core::streaming::stream::{StreamItem, StreamOptions};
 use crate::core::streaming::symbols::Symbols;
 use crate::models::ocel::{OCELEvent, OCELRelationship};
+use miner::{HeuristicsConfig, MinerState};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct LegacyOcptParams {
+pub struct OcptMinerParams {
     /// Forget an object set of a divergence check once it was seen to diverge.
     #[serde(default)]
     pub free_memory: bool,
@@ -26,16 +30,16 @@ pub struct LegacyOcptParams {
     pub heuristics: Option<HeuristicsConfig>,
 }
 
-pub struct LegacyOcpt {
+pub struct OcptMiner {
     state: MinerState,
     position: u64,
     stream: StreamOptions,
 }
 
-impl LegacyOcpt {
-    pub const KEY: &'static str = "ocpt_unbounded";
+impl OcptMiner {
+    pub const KEY: &'static str = "ocpt";
 
-    pub fn new(params: LegacyOcptParams) -> Self {
+    pub fn new(params: OcptMinerParams) -> Self {
         Self {
             state: MinerState {
                 free_memory: params.free_memory,
@@ -57,13 +61,13 @@ impl LegacyOcpt {
     fn info() -> AlgorithmInfo {
         AlgorithmInfo {
             key: Self::KEY,
-            label: "Online OCPT miner (unbounded)",
+            label: "Online OCPT miner",
             description: "The online object-centric process tree miner of the event-stream \
                 module. It keeps its state without a memory bound; optional heuristics forget \
                 inactive objects.",
             model: "OCPT",
             kind: AlgorithmKind::Unbounded,
-            default_params: serde_json::to_value(LegacyOcptParams::default())
+            default_params: serde_json::to_value(OcptMinerParams::default())
                 .expect("parameters serialize"),
             buffers: Vec::new(),
         }
@@ -73,8 +77,8 @@ impl LegacyOcpt {
         if !config.build.buffers.is_empty() {
             return Err(ConfigError(format!("{} has no buffers", Self::KEY)));
         }
-        let params: LegacyOcptParams = if config.params.is_null() {
-            LegacyOcptParams::default()
+        let params: OcptMinerParams = if config.params.is_null() {
+            OcptMinerParams::default()
         } else {
             serde_json::from_value(config.params.clone())
                 .map_err(|e| ConfigError(format!("{}: {e}", Self::KEY)))?
@@ -87,7 +91,7 @@ impl LegacyOcpt {
     }
 }
 
-impl OnlineAlgorithm for LegacyOcpt {
+impl OnlineAlgorithm for OcptMiner {
     fn key(&self) -> &'static str {
         Self::KEY
     }
@@ -160,7 +164,7 @@ mod tests {
             event(&mut symbols, "pay", &[("o2", "order")]),
         ];
         let config = RunConfig {
-            algorithm: LegacyOcpt::KEY.into(),
+            algorithm: OcptMiner::KEY.into(),
             ..RunConfig::default()
         };
         let mut run = build(&config).unwrap();
@@ -177,7 +181,7 @@ mod tests {
     #[test]
     fn rejects_buffer_configuration() {
         let config: RunConfig = serde_json::from_value(serde_json::json!({
-            "algorithm": LegacyOcpt::KEY,
+            "algorithm": OcptMiner::KEY,
             "buffers": { "obj": { "capacity": 10 } },
         }))
         .unwrap();

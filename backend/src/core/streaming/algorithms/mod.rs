@@ -6,10 +6,10 @@
 //! and their defaults) and [`build`] runs it from a [`RunConfig`].
 
 mod directly_follows;
-mod legacy_ocpt;
+pub mod ocpt;
 
 pub use directly_follows::DirectlyFollows;
-pub use legacy_ocpt::{LegacyOcpt, LegacyOcptParams};
+pub use ocpt::{OcptMiner, OcptMinerParams};
 
 use serde::Serialize;
 
@@ -24,7 +24,7 @@ use super::framework::{
 pub enum AlgorithmKind {
     /// In configurable, bounded buffers.
     Buffered,
-    /// Without a memory bound (e.g. the online OCPT miner that predates the framework).
+    /// Without a memory bound (e.g. the online OCPT miner).
     Unbounded,
 }
 
@@ -71,7 +71,7 @@ fn buffered_info<A: OnlineBufferAlgorithm>() -> AlgorithmInfo {
     }
 }
 
-pub const REGISTRY: &[Registered] = &[buffered::<DirectlyFollows>(), LegacyOcpt::REGISTERED];
+pub const REGISTRY: &[Registered] = &[buffered::<DirectlyFollows>(), OcptMiner::REGISTERED];
 
 pub fn catalog() -> Vec<AlgorithmInfo> {
     REGISTRY.iter().map(|r| (r.info)()).collect()

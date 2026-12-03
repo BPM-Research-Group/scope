@@ -1,7 +1,7 @@
 use crate::models::ocel::OCEL;
 use crate::traits::import_export::ImportableFromPath;
-use crate::core::event_stream::replayer::Replayer;
-use crate::core::event_stream::miner::IncrementalMiner;
+use crate::core::streaming::stream::live::Replayer;
+use crate::core::streaming::algorithms::ocpt::miner::IncrementalMiner;
 use crate::models::streaming::StreamUpdate;
 use axum::{
     extract::{
@@ -36,7 +36,7 @@ pub struct MinerConfigMsg {
     #[allow(dead_code)]
     pub miner_type: Option<String>,
     pub use_heuristics: bool,
-    pub heuristics_config: crate::core::event_stream::miner::HeuristicsConfig,
+    pub heuristics_config: crate::core::streaming::algorithms::ocpt::miner::HeuristicsConfig,
 }
 
 pub async fn event_stream_init(

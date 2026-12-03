@@ -1,6 +1,6 @@
 use crate::models::ocel_sid_df2_miner::OcelJson;
 use crate::models::ocel::{OCELEvent, OCELRelationship};
-use crate::core::event_stream::miner::{MinerState};
+use super::miner::{MinerState};
 use crate::core::df2_miner::{build_relations_fns, interaction_patterns, divergence_free_dfg};
 use std::collections::{HashMap, HashSet};
 use std::fs;
