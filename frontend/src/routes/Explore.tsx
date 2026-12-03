@@ -33,6 +33,7 @@ import SanityCheckMinerNode from '~/components/explore/miner/SanityCheckMinerNod
 import { RefocusProgressPanel } from '~/components/explore/RefocusProgressPanel';
 import { RestoreDraftPanel } from '~/components/explore/RestoreDraftPanel';
 import EventStreamNode from '~/components/explore/streaming/EventStreamNode';
+import LiveModelNode from '~/components/explore/streaming/LiveModelNode';
 import OnlineMinerNode from '~/components/explore/streaming/OnlineMinerNode';
 import { useConnections } from '~/hooks/explore/useConnections';
 import { useDragDrop } from '~/hooks/explore/useDragDrop';
@@ -64,6 +65,7 @@ const nodeTypes = {
     df2StreamMinerNode: Df2StreamMinerNode,
     ocptStreamMinerNode: OcptStreamMinerNode,
     onlineMinerNode: OnlineMinerNode,
+    liveModelNode: LiveModelNode,
     flowFileNode: FlowFileNode,
     kpiBuilderNode: KpiBuilderNode,
     caseClusteringMinerNode: CaseClusteringMinerNode,

@@ -27,6 +27,7 @@ export const minerNodeTypes = [
     'df2StreamMinerNode',
     'ocptStreamMinerNode',
     'onlineMinerNode',
+    'liveModelNode',
     'sanityCheckMinerNode',
 ] as const;
 export type ExploreMinerNodeType = (typeof minerNodeTypes)[number];

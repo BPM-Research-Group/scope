@@ -14,6 +14,7 @@ import {
     Fingerprint,
     Grip,
     Layers,
+    MonitorPlay,
     type LucideProps,
     Network,
     Pickaxe,
@@ -56,6 +57,7 @@ export const iconMap: Record<string, ComponentType<LucideProps>> = {
     shieldCheck: ShieldCheck,
     zap: Zap,
     cpu: Cpu,
+    monitorPlay: MonitorPlay,
     trees: Trees,
 };
 

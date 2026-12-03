@@ -182,6 +182,12 @@ export const nodeRegistry = {
         inputs: [{ label: 'Event Stream', types: ['ocelFile'] }],
         sidebar: { label: 'Online Miner', icon: 'cpu', group: 'streaming' },
     },
+    liveModelNode: {
+        category: 'miner',
+        allowedAssetTypes: ['ocelFile'],
+        inputs: [{ label: 'Online Miner', types: ['ocelFile'] }],
+        sidebar: { label: 'Live Model', icon: 'monitorPlay', group: 'streaming' },
+    },
     caseClusteringMinerNode: {
         category: 'miner',
         allowedAssetTypes: ['ocelCollectionFile'],
