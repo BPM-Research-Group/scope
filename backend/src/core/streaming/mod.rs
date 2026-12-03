@@ -13,6 +13,7 @@
 //! - [`algorithms`]: online buffer algorithms, e.g. directly-follows (`A_df`).
 //! - [`models`]: the models they emit.
 //! - [`eval`]: evaluation and debugging runs on replayed OCELs.
+//! - [`cli`]: `backend stream …` for evaluation scripts.
 //!
 //! The design follows the framework of `sebmne/ocelescope-module-streaming` (strictly bounded
 //! buffers, eviction on insertion, heuristics with private buffers), reimplemented for SCOPE.
@@ -21,6 +22,7 @@
 #![allow(dead_code, unused_imports)]
 
 pub mod algorithms;
+pub mod cli;
 pub mod components;
 pub mod eval;
 pub mod framework;

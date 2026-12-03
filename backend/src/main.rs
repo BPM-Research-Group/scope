@@ -13,8 +13,13 @@ use tracing_subscriber::prelude::*;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // `stream …`: run online algorithms on OCEL files (see core::streaming::cli).
+    let mut args = std::env::args().skip(1).peekable();
+    if args.peek().map(String::as_str) == Some("stream") {
+        return core::streaming::cli::main(args.skip(1));
+    }
+
     // If args are provided: run the converter and exit.
-    let mut args = std::env::args().skip(1);
     if let Some(in_path) = args.next() {
         let out_path: String = args.next().unwrap_or_else(|| "out.ocel.json".to_string());
         convert_file(Path::new(&in_path), Path::new(&out_path))?;
