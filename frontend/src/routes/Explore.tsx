@@ -18,7 +18,6 @@ import AbstractionMinerNode from '~/components/explore/miner/AbstractionMinerNod
 import CaseClusteringMinerNode from '~/components/explore/miner/CaseClusteringMinerNode';
 import CaseNotionMinerNode from '~/components/explore/miner/CaseNotionMinerNode';
 import ConformanceMinerNode from '~/components/explore/miner/ConformanceMinerNode';
-import Df2StreamMinerNode from '~/components/explore/miner/Df2StreamMinerNode';
 import ExtendWithIdentityNode from '~/components/explore/miner/ExtendWithIdentityNode';
 import FlowMinerNode from '~/components/explore/miner/FlowMinerNode';
 import FlowVisualizationNode from '~/components/explore/miner/FlowVisualizationNode';
@@ -27,7 +26,6 @@ import KpiBuilderNode from '~/components/explore/miner/KpiBuilderNode';
 import OcpfMinerNode from '~/components/explore/miner/OcpfMinerNode';
 import OcpnMinerNode from '~/components/explore/miner/OcpnMinerNode';
 import OcptMinerNode from '~/components/explore/miner/OcptMinerNode';
-import OcptStreamMinerNode from '~/components/explore/miner/OcptStreamMinerNode';
 import ResourceMinerNode from '~/components/explore/miner/ResourceMinerNode';
 import SanityCheckMinerNode from '~/components/explore/miner/SanityCheckMinerNode';
 import { RefocusProgressPanel } from '~/components/explore/RefocusProgressPanel';
@@ -63,8 +61,6 @@ const nodeTypes = {
     resourceMinerNode: ResourceMinerNode,
     conformanceFileNode: ConformanceFileNode,
     eventStreamNode: EventStreamNode,
-    df2StreamMinerNode: Df2StreamMinerNode,
-    ocptStreamMinerNode: OcptStreamMinerNode,
     onlineMinerNode: OnlineMinerNode,
     liveModelNode: LiveModelNode,
     streamEvalNode: StreamEvalNode,

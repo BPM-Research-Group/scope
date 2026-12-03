@@ -67,3 +67,48 @@ export const upstreamOfType = (
 /** The OCEL file id of the Event Stream node upstream of a node. */
 export const upstreamStreamFileId = (nodeId: string, nodes: ExploreNode[], edges: Edge[]): string | undefined =>
     upstreamOfType(nodeId, 'eventStreamNode', nodes, edges)?.data.assets[0]?.id;
+
+/**
+ * Pipelines saved before the streaming framework used `df2StreamMinerNode` (configuration of the
+ * online OCPT miner, live DFG) and `ocptStreamMinerNode` (live OCPT). They become an Online Miner
+ * running the OCPT miner with the same heuristics, and a Live Model showing the OCPT.
+ */
+export const migrateStreamingNode = (node: ExploreNode): ExploreNode => {
+    const data = node.data as Record<string, any>;
+    if (node.type === 'df2StreamMinerNode') {
+        const { processedData: _, ...rest } = data;
+        const unified = data.useUnifiedHeuristics ?? true;
+        return {
+            ...node,
+            type: 'onlineMinerNode',
+            data: {
+                ...rest,
+                nodeType: 'onlineMinerNode',
+                streamConfig: {
+                    algorithm: 'ocpt',
+                    params: {
+                        free_memory: true,
+                        use_heuristics: data.useHeuristics ?? false,
+                        heuristics: {
+                            cleanup_interval: unified ? 1 : (data.cleanupInterval ?? 10000),
+                            max_inactive_events: data.maxInactiveEvents ?? 1000,
+                            end_hint_timeout: data.endHintTimeout ?? 200,
+                            min_end_histogram_samples: data.minEndHistogramSamples ?? 100,
+                            end_probability_threshold: data.endProbabilityThreshold ?? 0.9,
+                            use_unified_heuristics: unified,
+                        },
+                    },
+                },
+            },
+        } as unknown as ExploreNode;
+    }
+    if (node.type === 'ocptStreamMinerNode') {
+        const { processedData: _, ...rest } = data;
+        return {
+            ...node,
+            type: 'liveModelNode',
+            data: { ...rest, nodeType: 'liveModelNode', modelKind: 'ocpt' },
+        } as unknown as ExploreNode;
+    }
+    return node;
+};

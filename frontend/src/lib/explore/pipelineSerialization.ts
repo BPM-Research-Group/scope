@@ -1,4 +1,5 @@
 import { Edge } from '@xyflow/react';
+import { migrateStreamingNode } from '~/lib/explore/streaming';
 import { ExploreNode } from '~/types/explore/nodes';
 
 export interface SerializedGraph {
@@ -34,10 +35,10 @@ export const serializeGraph = (nodes: ExploreNode[], edges: Edge[]): SerializedG
 
 /**
  * Re-adds the callbacks that JSON.stringify dropped, so restored nodes stay
- * callable by the node components.
+ * callable by the node components, and migrates node types that were replaced.
  */
 export const restoreGraphNodes = (nodes: ExploreNode[]): ExploreNode[] =>
-    nodes.map((node) => ({
+    nodes.map(migrateStreamingNode).map((node) => ({
         ...node,
         data: {
             ...node.data,

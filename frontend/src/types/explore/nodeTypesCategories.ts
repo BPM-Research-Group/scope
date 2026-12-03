@@ -24,8 +24,6 @@ export const minerNodeTypes = [
     'kpiBuilderNode',
     'caseClusteringMinerNode',
     'conformanceMinerNode',
-    'df2StreamMinerNode',
-    'ocptStreamMinerNode',
     'onlineMinerNode',
     'liveModelNode',
     'streamEvalNode',
