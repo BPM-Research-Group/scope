@@ -13,6 +13,9 @@ import BaseFileNode from '~/components/explore/file/BaseFileNode';
 import { useExploreFlowStore } from '~/stores/exploreStore';
 import { useStreamingStore } from '~/stores/streamingStore';
 import { getStreamInfo } from '~/services/api';
+import { useGetOcelObjectTypes } from '~/services/queries';
+import { generateColorMap } from '~/lib/colors';
+import { propagateMapDownstream, syncMatchingColorsGlobally } from '~/lib/explore/flowActions';
 import { connectedMiners, runRequestOf } from '~/lib/explore/streaming';
 import { FileNode } from '~/types/explore/nodes';
 
@@ -55,6 +58,21 @@ const EventStreamNode = memo<NodeProps<FileNode>>((props) => {
 
     useEffect(() => () => closeSession(id), [id, closeSession]);
 
+    // Give every object type a color, as the OCEL File node does; the streaming nodes downstream
+    // draw object types with these colors.
+    const { data: objectTypes } = useGetOcelObjectTypes(fileId ?? null);
+    const hasColorMap = Object.keys((data as { colorMap?: Record<string, string> }).colorMap ?? {}).length > 0;
+    useEffect(() => {
+        const names = objectTypes?.object_types?.map((ot) => ot.name) ?? [];
+        if (hasColorMap || names.length === 0) return;
+        const colorMap = generateColorMap(names);
+        updateNodeData(id, { colorMap });
+        setTimeout(() => {
+            syncMatchingColorsGlobally(id);
+            propagateMapDownstream(id, colorMap);
+        }, 10);
+    }, [objectTypes, hasColorMap, id, updateNodeData]);
+
     const isActive = session?.status === 'connecting' || session?.status === 'running' || session?.status === 'paused';
 
     const play = () => {
@@ -78,7 +96,10 @@ const EventStreamNode = memo<NodeProps<FileNode>>((props) => {
             title="Event Stream"
             iconName="activity"
             handleOptions={[{ id: 'source', position: Position.Right, type: 'source' as const }]}
-            dropdownOptions={[{ label: 'Open File', action: 'openFileDialog' as const, icon: 'file' }]}
+            dropdownOptions={[
+                { label: 'Open File', action: 'openFileDialog' as const, icon: 'file' },
+                { label: 'Set Custom Color', action: 'setCustomColor' as const, icon: 'palette' },
+            ]}
         >
             {fileId && (
                 <div className="mt-2 border-t pt-2 space-y-3">
