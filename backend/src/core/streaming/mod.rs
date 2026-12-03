@@ -10,6 +10,7 @@
 //! - [`framework`]: buffers, heuristics and the clock of a run.
 //! - [`heuristics`]: FIFO, LRU, LFU, LFU-DA, random replacement and the lifecycle heuristic.
 //! - [`components`]: reusable parts of algorithms, e.g. the object buffer.
+//! - [`algorithms`]: online buffer algorithms, e.g. directly-follows (`A_df`).
 //! - [`models`]: the models they emit.
 //!
 //! The design follows the framework of `sebmne/ocelescope-module-streaming` (strictly bounded
@@ -18,6 +19,7 @@
 // The framework is built up before it is wired into the API.
 #![allow(dead_code, unused_imports)]
 
+pub mod algorithms;
 pub mod components;
 pub mod framework;
 pub mod heuristics;
