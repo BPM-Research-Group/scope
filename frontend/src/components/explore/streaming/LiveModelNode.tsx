@@ -18,7 +18,7 @@ import { useExploreFlowStore } from '~/stores/exploreStore';
 import { modelOf, type RunSnapshot, useStreamingStore } from '~/stores/streamingStore';
 import { saveOcpt } from '~/services/api';
 import { handleMinerOutput } from '~/lib/explore/flowActions';
-import { skeletonOf } from '~/lib/explore/ocdfgLayout';
+import { differingArcs, skeletonOf } from '~/lib/explore/ocdfgLayout';
 import { algorithmOf, type OnlineMinerNodeConfig, upstreamOfType } from '~/lib/explore/streaming';
 import { changeIndices, diffOcdfg, structureKey } from '~/lib/explore/streamingModels';
 import { MinerNode } from '~/types/explore/nodes';
@@ -201,12 +201,20 @@ const LiveModelNode = memo<NodeProps<MinerNode>>((props) => {
     const skeleton = useMemo(
         () =>
             kind === 'ocdfg'
-                ? skeletonOf(
-                      history.flatMap((h) => [
-                          modelOf(h.models, 'ocdfg') as OcDfgModel,
-                          modelOf(h.referenceModels, 'ocdfg') as OcDfgModel,
-                      ])
-                  )
+                ? {
+                      ...skeletonOf(
+                          history.flatMap((h) => [
+                              modelOf(h.models, 'ocdfg') as OcDfgModel,
+                              modelOf(h.referenceModels, 'ocdfg') as OcDfgModel,
+                          ])
+                      ),
+                      differing: differingArcs(
+                          history.map((h) => [
+                              modelOf(h.models, 'ocdfg') as OcDfgModel,
+                              modelOf(h.referenceModels, 'ocdfg') as OcDfgModel,
+                          ])
+                      ),
+                  }
                 : undefined,
         [kind, history]
     );

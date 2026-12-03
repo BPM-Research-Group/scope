@@ -25,6 +25,8 @@ export interface Skeleton {
     maxCount: number;
     /** The largest count seen of each arc. */
     arcCounts: Record<string, number>;
+    /** Arcs where a model and its reference ever disagreed; kept in the layout of the difference overlay. */
+    differing?: string[];
 }
 
 export const arcKey = (ot: string, a: string, b: string) => `${ot}|${a}|${b}`;
@@ -77,10 +79,11 @@ export const skeletonOf = (models: (OcDfgModel | null | undefined)[]): Skeleton 
  * OC-PM: dense logs are unreadable with every arc. The selection depends on the skeleton only,
  * so it does not change while scrubbing.
  */
-export const selectArcs = (s: Skeleton, share: number): string[] => {
+export const selectArcs = (s: Skeleton, share: number, withDiffering = false): string[] => {
     if (share >= 1) return s.arcs;
+    const kept = withDiffering ? (s.differing ?? []) : [];
     const ranked = [...s.arcs].sort((a, b) => (s.arcCounts[b] ?? 0) - (s.arcCounts[a] ?? 0) || a.localeCompare(b));
-    return ranked.slice(0, Math.ceil(ranked.length * share)).sort();
+    return [...new Set([...ranked.slice(0, Math.ceil(ranked.length * share)), ...kept])].sort();
 };
 
 /** Identifies what a layout depends on; layouts are recomputed only when it changes. */
@@ -270,4 +273,23 @@ export const edgePresence = (edge: LaidOutEdge, index: ModelIndex): number | nul
     if (edge.kind === 'arc') return index.arcs.get(key) ?? null;
     if (edge.kind === 'start') return index.starts.has(key) ? 1 : null;
     return index.ends.has(key) ? 1 : null;
+};
+
+/** Arcs (`ot|a|b`) in which any model differs from its reference. */
+export const differingArcs = (pairs: [OcDfgModel | null | undefined, OcDfgModel | null | undefined][]): string[] => {
+    const keys = (model: OcDfgModel | null | undefined) =>
+        new Set(
+            Object.entries(model?.object_type_to_dfg ?? {}).flatMap(([ot, dfg]) =>
+                dfg.directly_follows_relations.map(([[a, b]]) => arcKey(ot, a, b))
+            )
+        );
+    const differing = new Set<string>();
+    for (const [model, reference] of pairs) {
+        if (!model || !reference) continue;
+        const own = keys(model);
+        const ref = keys(reference);
+        for (const k of ref) if (!own.has(k)) differing.add(k);
+        for (const k of own) if (!ref.has(k)) differing.add(k);
+    }
+    return [...differing].sort();
 };

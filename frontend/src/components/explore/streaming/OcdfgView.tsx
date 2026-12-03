@@ -45,8 +45,13 @@ const curve = line<Point>()
     .curve(curveBasis);
 
 /** Keeps the layout until the laid out structure changes. */
-const useStableLayout = (skeleton: Skeleton, share: number, markers: boolean): { layout: Layout; shown: number } => {
-    const arcs = selectArcs(skeleton, share);
+const useStableLayout = (
+    skeleton: Skeleton,
+    share: number,
+    markers: boolean,
+    withDiffering: boolean
+): { layout: Layout; shown: number } => {
+    const arcs = selectArcs(skeleton, share, withDiffering);
     const signature = layoutSignature(skeleton, arcs, markers);
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const layout = useMemo(() => layoutSkeleton(skeleton, arcs, markers), [signature]);
@@ -113,7 +118,7 @@ const OcdfgView = ({
     onPathShare,
 }: OcdfgViewProps) => {
     const [markers, setMarkers] = useState(false);
-    const { layout, shown } = useStableLayout(skeleton, pathShare, markers);
+    const { layout, shown } = useStableLayout(skeleton, pathShare, markers, !!showDiff && !!reference);
     const index = useMemo(() => indexModel(model), [model]);
     const referenceIndex = useMemo(() => (showDiff && reference ? indexModel(reference) : null), [showDiff, reference]);
     const ghosts = useGhosts(layout, index);
@@ -212,10 +217,7 @@ const OcdfgView = ({
                         <path d="M 0 0 L 10 5 L 0 10 z" fill={MISSING} />
                     </marker>
                 </defs>
-                <g
-                    transform={`translate(${tx},${ty}) scale(${k})`}
-                    style={{ transition: drag.current ? undefined : `transform ${TRANSITION}` }}
-                >
+                <g transform={`translate(${tx},${ty}) scale(${k})`}>
                     {edges.map((edge) => {
                         const count = edgePresence(edge, index);
                         const inReference = referenceIndex ? edgePresence(edge, referenceIndex) != null : null;
