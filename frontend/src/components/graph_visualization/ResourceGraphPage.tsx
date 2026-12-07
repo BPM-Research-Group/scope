@@ -217,31 +217,31 @@ const ResourceGraphPage: React.FC<Props> = ({ fileId: initialFileId, nodeId: nod
                                         display: 'flex',
                                         alignItems: 'center',
                                         gap: 6,
+                                        position: 'relative',
                                     }}
                                 >
-                                    <span>ⓘ</span>
+                                    <span
+                                        className="info-icon"
+                                        style={{
+                                            cursor: 'help',
+                                            color: '#2563eb',
+                                            fontSize: 16,
+                                        }}
+                                    >
+                                        ⓘ
+                                    </span>
                                     About special activities
-                                </div>
+                                    <div className="info-tooltip">
+                                        <div style={{ marginBottom: 8 }}>
+                                            A special activity is one where every related object type is divergent.
+                                            Select which to fix.
+                                        </div>
 
-                                <div
-                                    style={{
-                                        color: '#555',
-                                        lineHeight: 1.5,
-                                    }}
-                                >
-                                    A special activity is one where every related object type is divergent. Select which
-                                    to fix.
-                                </div>
-
-                                <div
-                                    style={{
-                                        marginTop: 6,
-                                        color: '#555',
-                                        lineHeight: 1.5,
-                                    }}
-                                >
-                                    <b>Fix</b> finds the smallest jointly non-divergent object-type combination, adds
-                                    silent objects for it, and creates a new log.
+                                        <div>
+                                            <b>Fix</b> finds the smallest jointly non-divergent object-type combination,
+                                            adds silent objects for it, and creates a new log.
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>

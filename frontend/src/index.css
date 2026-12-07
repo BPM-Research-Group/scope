@@ -91,3 +91,29 @@ body {
     @apply bg-background text-foreground;
     }
 }
+
+.info-tooltip {
+    visibility: hidden;
+    opacity: 0;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin-top: 8px;
+    width: 280px;
+    padding: 12px;
+    background: #333;
+    color: white;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 1.5;
+    z-index: 1000;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    transition: opacity 0.2s ease;
+    pointer-events: none;
+}
+
+.info-icon:hover + .info-tooltip {
+    visibility: visible;
+    opacity: 1;
+}
