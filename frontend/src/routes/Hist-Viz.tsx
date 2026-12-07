@@ -13,14 +13,14 @@ import { Switch } from '~/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '~/components/ui/tooltip';
 import BreadcrumbNav from '~/components/BreadcrumbNav';
 import { HistogramChart } from '~/components/HistogramChart';
+import { useMinerOutput } from '~/hooks/explore/useMinerAssets';
 import { useExploreFlowStore } from '~/stores/exploreStore';
 import { useSetFilteredHistogramMutation } from '~/services/mutation';
 import { useGetHistogramEventPersp, useGetHistogramObjectPersp } from '~/services/queries';
 import { getDeterministicColor } from '~/lib/colors';
-import { useMinerOutput } from '~/hooks/explore/useMinerAssets';
 import { FileExploreNodeData } from '~/types/explore/nodeData/fileNodeData';
-import '~/styles/hist-viz.css';
 import type { HistogramEntry } from '~/types/histogram.types';
+import '~/styles/hist-viz.css';
 
 type Perspective = 'event' | 'object';
 export default function HistViz() {
@@ -42,6 +42,7 @@ export default function HistViz() {
     const [allSelections, setAllSelections] = useState<Record<string, number[]>>({});
     const [isEditing, setIsEditing] = useState(true);
     const [pendingOutput, setPendingOutput] = useState<{ id: string; name: string } | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     useMinerOutput(nodeId ?? '', pendingOutput?.id ?? null, pendingOutput?.name ?? '', 'ocelFile', 'ocelFileNode');
 
@@ -203,6 +204,7 @@ export default function HistViz() {
     };
     const handleSubmit = () => {
         if (!nodeId) return;
+        setIsSubmitting(true);
         setIsEditing(false);
         setHistogramState(nodeId, {
             selections: allSelections,
@@ -265,7 +267,6 @@ export default function HistViz() {
             { fileId: fileId!, payload: finalPayload },
             {
                 onSuccess: (data) => {
-                   
                     const outputId = data[0];
                     setPendingOutput({ id: outputId, name: `filtered_ocel_${outputId}` });
                 },
@@ -455,7 +456,7 @@ export default function HistViz() {
                             </div>
                         )}
                     </div>
-                    {currentData && (
+                    {/* {currentData && (
                         <div className="absolute bottom-0 left-0 w-full h-[70px] bg-white border-t border-gray-200 flex items-center justify-end px-8 shadow-inner-top z-10">
                             {isEditing ? (
                                 <Button size="lg" onClick={handleSubmit}>
@@ -469,6 +470,21 @@ export default function HistViz() {
                                     </Button>
                                 </div>
                             )}
+                        </div>
+                    )} */}
+                    {currentData && (
+                        <div className="absolute bottom-0 left-0 w-full h-[70px] bg-white border-t border-gray-200 flex items-center justify-end px-8 shadow-inner-top z-10">
+                            <Button
+                                size="lg"
+                                onClick={handleSubmit}
+                                disabled={isSubmitting}
+                                className="bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-70"
+                            >
+                                {isSubmitting && (
+                                    <span className="w-4 h-4 mr-2 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                                )}
+                                {isSubmitting ? 'Submitting...' : 'Submit Filtered Data'}
+                            </Button>
                         </div>
                     )}
                 </div>
