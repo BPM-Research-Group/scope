@@ -1,0 +1,40 @@
+{
+  "root": {
+    "Operator": {
+      "children": [
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "a"
+            },
+            "convergent_ob_types": [],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "o"
+            ],
+            "uuid": "bee2ce33-bbf1-44cf-96a1-67b7a178a254"
+          }
+        },
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "b"
+            },
+            "convergent_ob_types": [],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "o"
+            ],
+            "uuid": "832c100c-1871-4852-b8b7-1692878582e3"
+          }
+        }
+      ],
+      "operator_type": {
+        "Loop": null
+      },
+      "uuid": "08d35e59-8d7f-4960-a627-2ce29740e13d"
+    }
+  }
+}

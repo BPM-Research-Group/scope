@@ -1,0 +1,16 @@
+{
+  "root": {
+    "Leaf": {
+      "activity_label": {
+        "Activity": "a"
+      },
+      "convergent_ob_types": [],
+      "deficient_ob_types": [],
+      "divergent_ob_types": [],
+      "related_ob_types": [
+        "o"
+      ],
+      "uuid": "ad01cff0-2800-488e-8b59-079f0d7626cc"
+    }
+  }
+}

@@ -41,14 +41,20 @@ def load_case(d, literal=False):
     return out
 
 
+# rust4pm up to fcbfdb4 skips identity patterns with a == b; the fixed version (HANDOVER.md §6) keeps them.
+IDENT_SAME_ACTIVITY = False
+
+
 def impl_ident_universe(o):
-    """Identity universe of the implementations: a != b, ot1 != ot2, related to both in log or tree."""
+    """Identity universe of the implementations: ot1 != ot2, related to both in log or tree,
+    and a != b unless IDENT_SAME_ACTIVITY is set."""
     lr, tr = o["log"]["rel"], o["tree"]["rel"]
     acts = set(lr) | set(tr)
     types = {t for v in list(lr.values()) + list(tr.values()) for t in v}
     def ok(rel, a, b, x, y):
         return all(t in rel.get(c, []) for c in (a, b) for t in (x, y))
-    return {(x, y, a, b) for a, b in itertools.permutations(acts, 2) for x, y in itertools.permutations(types, 2)
+    return {(x, y, a, b) for a, b in (itertools.product(acts, repeat=2) if IDENT_SAME_ACTIVITY else itertools.permutations(acts, 2))
+            for x, y in itertools.permutations(types, 2)
             if ok(lr, a, b, x, y) or ok(tr, a, b, x, y)}
 
 

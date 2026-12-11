@@ -1,0 +1,54 @@
+{
+  "root": {
+    "Operator": {
+      "children": [
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "a"
+            },
+            "convergent_ob_types": [],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "o"
+            ],
+            "uuid": "8edb49e1-567c-4a08-9d88-40c7e779e0c8"
+          }
+        },
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "b"
+            },
+            "convergent_ob_types": [],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "o"
+            ],
+            "uuid": "87223837-7a02-45be-9ab5-b68209b5ae99"
+          }
+        },
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "c"
+            },
+            "convergent_ob_types": [],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "o"
+            ],
+            "uuid": "56593b8b-dbc0-415e-94bb-fd6aa4fcd916"
+          }
+        }
+      ],
+      "operator_type": {
+        "Loop": null
+      },
+      "uuid": "372da874-20ce-473e-aabf-dbd23d6bb0e0"
+    }
+  }
+}

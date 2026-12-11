@@ -1,0 +1,77 @@
+{
+  "root": {
+    "Operator": {
+      "children": [
+        {
+          "Operator": {
+            "children": [
+              {
+                "Leaf": {
+                  "activity_label": {
+                    "Activity": "a"
+                  },
+                  "convergent_ob_types": [],
+                  "deficient_ob_types": [
+                    "o"
+                  ],
+                  "divergent_ob_types": [],
+                  "related_ob_types": [
+                    "i",
+                    "o"
+                  ],
+                  "uuid": "5d634f2a-dea5-406b-9a89-83f4babb6c38"
+                }
+              },
+              {
+                "Leaf": {
+                  "activity_label": {
+                    "Activity": "b"
+                  },
+                  "convergent_ob_types": [],
+                  "deficient_ob_types": [
+                    "o"
+                  ],
+                  "divergent_ob_types": [],
+                  "related_ob_types": [
+                    "i",
+                    "o"
+                  ],
+                  "uuid": "c5c671ab-c218-4b2b-aee5-707be9675ba9"
+                }
+              },
+              {
+                "Leaf": {
+                  "activity_label": {
+                    "Activity": "c"
+                  },
+                  "convergent_ob_types": [],
+                  "deficient_ob_types": [],
+                  "divergent_ob_types": [],
+                  "related_ob_types": [
+                    "i",
+                    "o"
+                  ],
+                  "uuid": "e616f0e5-df67-4f1d-9297-da9a429323e8"
+                }
+              }
+            ],
+            "operator_type": "Sequence",
+            "uuid": "48f01b7d-a25e-4985-9605-c72a8718c9f0"
+          }
+        }
+      ],
+      "operator_type": {
+        "IdentityRelation": {
+          "kind": "ImpOrdered",
+          "left": [
+            "o"
+          ],
+          "right": [
+            "i"
+          ]
+        }
+      },
+      "uuid": "10eb2715-1210-495c-bd21-975302d9857c"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "root": {
+    "Operator": {
+      "children": [
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "a"
+            },
+            "convergent_ob_types": [
+              "i"
+            ],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "i",
+              "o"
+            ],
+            "uuid": "a2ff73ba-aaa1-4b65-b569-21ac90015d43"
+          }
+        },
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "b"
+            },
+            "convergent_ob_types": [],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "o"
+            ],
+            "uuid": "6056dc21-c71e-4173-a4b2-cde91e8cb780"
+          }
+        }
+      ],
+      "operator_type": "Sequence",
+      "uuid": "9fc09d12-d054-4102-8f4e-8d2cd32ce591"
+    }
+  }
+}

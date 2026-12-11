@@ -1,0 +1,88 @@
+{
+  "root": {
+    "Operator": {
+      "children": [
+        {
+          "Operator": {
+            "children": [
+              {
+                "Leaf": {
+                  "activity_label": {
+                    "Activity": "a"
+                  },
+                  "convergent_ob_types": [],
+                  "deficient_ob_types": [],
+                  "divergent_ob_types": [],
+                  "related_ob_types": [
+                    "o"
+                  ],
+                  "uuid": "a76c9627-56b8-4556-b5cf-0111f4dbf6f3"
+                }
+              },
+              {
+                "Operator": {
+                  "children": [
+                    {
+                      "Leaf": {
+                        "activity_label": {
+                          "Activity": "d"
+                        },
+                        "convergent_ob_types": [],
+                        "deficient_ob_types": [],
+                        "divergent_ob_types": [],
+                        "related_ob_types": [
+                          "o"
+                        ],
+                        "uuid": "b823cc58-1077-4ff9-bca1-22f58a36cb03"
+                      }
+                    },
+                    {
+                      "Leaf": {
+                        "activity_label": "Tau",
+                        "convergent_ob_types": [
+                          "o"
+                        ],
+                        "deficient_ob_types": [
+                          "o"
+                        ],
+                        "divergent_ob_types": [
+                          "o"
+                        ],
+                        "related_ob_types": [
+                          "o"
+                        ],
+                        "uuid": "34d7d3f6-a865-4f0c-bb5b-f1cc13b3f293"
+                      }
+                    }
+                  ],
+                  "operator_type": "ExclusiveChoice",
+                  "uuid": "d90070a2-c483-4fe7-a3f3-490b2faf4249"
+                }
+              }
+            ],
+            "operator_type": "Sequence",
+            "uuid": "5f0a26e3-7ab3-4781-ae74-0f5a9eda5128"
+          }
+        },
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "b"
+            },
+            "convergent_ob_types": [],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "o"
+            ],
+            "uuid": "48a75b6a-7dd6-47ed-b86a-64efcce2a1ed"
+          }
+        }
+      ],
+      "operator_type": {
+        "Loop": null
+      },
+      "uuid": "27d1df6d-b309-43aa-9912-92947d3836ca"
+    }
+  }
+}

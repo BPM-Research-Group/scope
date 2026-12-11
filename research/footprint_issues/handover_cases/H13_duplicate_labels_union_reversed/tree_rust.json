@@ -1,0 +1,56 @@
+{
+  "root": {
+    "Operator": {
+      "children": [
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "a"
+            },
+            "convergent_ob_types": [
+              "i"
+            ],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "i",
+              "o"
+            ],
+            "uuid": "c5323dbb-3a2e-42c5-884a-346d46e7972b"
+          }
+        },
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "b"
+            },
+            "convergent_ob_types": [],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "i",
+              "o"
+            ],
+            "uuid": "f5cdbd00-25ec-4a9e-ab85-b88318c1903b"
+          }
+        },
+        {
+          "Leaf": {
+            "activity_label": {
+              "Activity": "a"
+            },
+            "convergent_ob_types": [],
+            "deficient_ob_types": [],
+            "divergent_ob_types": [],
+            "related_ob_types": [
+              "o"
+            ],
+            "uuid": "4cbdbea7-603e-423c-b8f0-437d9f081dfb"
+          }
+        }
+      ],
+      "operator_type": "Sequence",
+      "uuid": "817f4b85-1563-4a75-a671-41e2c8ea20e3"
+    }
+  }
+}

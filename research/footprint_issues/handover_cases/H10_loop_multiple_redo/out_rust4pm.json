@@ -1,0 +1,133 @@
+{
+  "conformance": {
+    "fitness": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "overall": [
+      1.0,
+      0.8148148148148149
+    ],
+    "precision": [
+      1.0,
+      0.4444444444444444,
+      1.0
+    ]
+  },
+  "log": {
+    "convergent_ev_type_per_ob_type": {
+      "o": []
+    },
+    "deficient_ev_type_per_ob_type": {
+      "o": []
+    },
+    "directly_follows_ev_types_per_ob_type": {
+      "o": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "c",
+          "a"
+        ],
+        [
+          "b",
+          "a"
+        ],
+        [
+          "a",
+          "c"
+        ]
+      ]
+    },
+    "divergent_ev_type_per_ob_type": {
+      "o": [
+        "a"
+      ]
+    },
+    "end_ev_type_per_ob_type": {
+      "o": [
+        "a"
+      ]
+    },
+    "ident": [],
+    "optional_ev_type_per_ob_type": {
+      "o": []
+    },
+    "related_ev_type_per_ob_type": {
+      "o": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    "start_ev_type_per_ob_type": {
+      "o": [
+        "a"
+      ]
+    }
+  },
+  "tree": {
+    "convergent_ev_type_per_ob_type": {
+      "o": []
+    },
+    "deficient_ev_type_per_ob_type": {
+      "o": []
+    },
+    "directly_follows_ev_types_per_ob_type": {
+      "o": [
+        [
+          "b",
+          "a"
+        ],
+        [
+          "a",
+          "b"
+        ],
+        [
+          "a",
+          "c"
+        ],
+        [
+          "c",
+          "a"
+        ]
+      ]
+    },
+    "divergent_ev_type_per_ob_type": {
+      "o": [
+        "c",
+        "b",
+        "a"
+      ]
+    },
+    "end_ev_type_per_ob_type": {
+      "o": [
+        "a"
+      ]
+    },
+    "ident": [],
+    "optional_ev_type_per_ob_type": {
+      "o": [
+        "c",
+        "a",
+        "b"
+      ]
+    },
+    "related_ev_type_per_ob_type": {
+      "o": [
+        "a",
+        "c",
+        "b"
+      ]
+    },
+    "start_ev_type_per_ob_type": {
+      "o": [
+        "a"
+      ]
+    }
+  },
+  "tree_valid": true
+}

@@ -1,0 +1,64 @@
+{
+  "children": [
+    {
+      "children": [
+        {
+          "act": "a",
+          "con": [],
+          "def": [],
+          "div": [],
+          "hl": false,
+          "rel": [
+            "o"
+          ]
+        },
+        {
+          "children": [
+            {
+              "act": "d",
+              "con": [],
+              "def": [],
+              "div": [],
+              "hl": false,
+              "rel": [
+                "o"
+              ]
+            },
+            {
+              "act": null,
+              "con": [
+                "o"
+              ],
+              "def": [
+                "o"
+              ],
+              "div": [
+                "o"
+              ],
+              "hl": false,
+              "rel": [
+                "o"
+              ]
+            }
+          ],
+          "hl": false,
+          "op": "xor"
+        }
+      ],
+      "hl": false,
+      "op": "seq"
+    },
+    {
+      "act": "b",
+      "con": [],
+      "def": [],
+      "div": [],
+      "hl": false,
+      "rel": [
+        "o"
+      ]
+    }
+  ],
+  "hl": false,
+  "op": "loop"
+}

@@ -1,0 +1,353 @@
+[
+  {
+    "checks": [
+      {
+        "actual": 0,
+        "expected": 1,
+        "ok": false,
+        "what": "tree: con (ot>1)(a,i)"
+      }
+    ],
+    "id": "H1_tree_con_any_leaf",
+    "issue": 8,
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 0,
+        "expected": 1,
+        "ok": false,
+        "what": "tree: def (ot<1)(a,i)"
+      }
+    ],
+    "id": "H2_tree_def_any_leaf",
+    "issue": 9,
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 0.333,
+        "expected": 0.333,
+        "ok": true,
+        "what": "control fitness"
+      },
+      {
+        "actual": 0.667,
+        "expected": 0.5,
+        "ok": false,
+        "what": "multiplicity fitness"
+      },
+      {
+        "actual": 0.5,
+        "expected": 0.5,
+        "ok": true,
+        "what": "control precision"
+      },
+      {
+        "actual": 1.0,
+        "expected": 1.0,
+        "ok": true,
+        "what": "multiplicity precision"
+      }
+    ],
+    "id": "H3_set_based_universe",
+    "issue": 10,
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "log: implies(a,b : o\u21d2i)"
+      }
+    ],
+    "id": "H4_identity_objectwise",
+    "issue": 11,
+    "open_question": false,
+    "passes": true,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 0,
+        "expected": 0,
+        "ok": true,
+        "what": "log: implies(a,b : o\u21d2i)"
+      }
+    ],
+    "id": "H5_identity_empty_implying_set",
+    "issue": 12,
+    "open_question": false,
+    "passes": true,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 0,
+        "expected": 1,
+        "ok": false,
+        "what": "log: implies(a,b : o\u21d2i)"
+      }
+    ],
+    "id": "H6_identity_only_empty_implying_sets",
+    "issue": 12,
+    "open_question": true,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 0,
+        "expected": 1,
+        "ok": false,
+        "what": "log: implies(a,b : o\u21d2i)"
+      }
+    ],
+    "id": "H14_identity_partial_support",
+    "issue": 12,
+    "open_question": true,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": "\u2014",
+        "expected": 0,
+        "ok": false,
+        "what": "log: implies(a,a : o\u21d2i)"
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "ok": true,
+        "what": "log: implies(a,b : o\u21d2i)"
+      }
+    ],
+    "id": "H15_identity_same_activity_single_use",
+    "issue": 13,
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": "\u2014",
+        "expected": 1,
+        "ok": false,
+        "what": "log: implies(a,a : o\u21d2i)"
+      },
+      {
+        "actual": "\u2014",
+        "expected": 0,
+        "ok": false,
+        "what": "tree: implies(a,a : o\u21d2i)"
+      },
+      {
+        "actual": "\u2014",
+        "expected": 0,
+        "ok": false,
+        "what": "log: implies(a,a : i\u21d2o)"
+      },
+      {
+        "actual": "\u2014",
+        "expected": 1,
+        "ok": false,
+        "what": "tree: implies(a,a : i\u21d2o)"
+      },
+      {
+        "actual": 1.0,
+        "expected": 0.0,
+        "ok": false,
+        "what": "identity fitness"
+      },
+      {
+        "actual": 1.0,
+        "expected": 0.0,
+        "ok": false,
+        "what": "identity precision"
+      }
+    ],
+    "id": "H7_identity_same_activity",
+    "issue": 13,
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "log: implies(a,b : o\u21d2i)"
+      }
+    ],
+    "id": "H8_identity_vacuous_is_violation",
+    "issue": 14,
+    "open_question": false,
+    "passes": true,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 1,
+        "expected": 0,
+        "ok": false,
+        "what": "tree: opt (a<1)(a,o)"
+      },
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: opt (a<1)(b,o)"
+      },
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: div (a>1)(a,o)"
+      },
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: div (a>1)(b,o)"
+      }
+    ],
+    "id": "H9_loop_opt_redo_only",
+    "issue": 16,
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 1,
+        "expected": 0,
+        "ok": false,
+        "what": "tree: opt (a<1)(a,o)"
+      },
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: opt (a<1)(b,o)"
+      },
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: opt (a<1)(c,o)"
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "ok": true,
+        "what": "tree: df<sub>o</sub>(b\u2192c)"
+      },
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: df<sub>o</sub>(a\u2192b)"
+      },
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: df<sub>o</sub>(c\u2192a)"
+      }
+    ],
+    "id": "H10_loop_multiple_redo",
+    "issue": 16,
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 1,
+        "expected": 0,
+        "ok": false,
+        "what": "tree: opt (a<1)(a,o)"
+      },
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: opt (a<1)(d,o)"
+      },
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: opt (a<1)(b,o)"
+      }
+    ],
+    "id": "H11_loop_body_in_choice_redo",
+    "issue": 16,
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 1,
+        "expected": 1,
+        "ok": true,
+        "what": "tree: rel(a,i)"
+      },
+      {
+        "actual": 0,
+        "expected": 1,
+        "ok": false,
+        "what": "tree: con (ot>1)(a,i)"
+      }
+    ],
+    "id": "H12_duplicate_labels_union",
+    "issue": "new",
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  },
+  {
+    "checks": [
+      {
+        "actual": 0,
+        "expected": 1,
+        "ok": false,
+        "what": "tree: rel(a,i)"
+      },
+      {
+        "actual": 0,
+        "expected": 1,
+        "ok": false,
+        "what": "tree: con (ot>1)(a,i)"
+      }
+    ],
+    "id": "H13_duplicate_labels_union_reversed",
+    "issue": "new",
+    "open_question": false,
+    "passes": false,
+    "tree_valid": true
+  }
+]

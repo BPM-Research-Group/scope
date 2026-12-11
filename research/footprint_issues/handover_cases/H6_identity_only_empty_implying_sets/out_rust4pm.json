@@ -1,0 +1,255 @@
+{
+  "conformance": {
+    "fitness": [
+      0.375,
+      0.5714285714285714,
+      1.0
+    ],
+    "overall": [
+      0.6488095238095238,
+      0.34722222222222215
+    ],
+    "precision": [
+      0.375,
+      0.6666666666666666,
+      0.0
+    ]
+  },
+  "log": {
+    "convergent_ev_type_per_ob_type": {
+      "i": [],
+      "o": []
+    },
+    "deficient_ev_type_per_ob_type": {
+      "i": [],
+      "o": []
+    },
+    "directly_follows_ev_types_per_ob_type": {
+      "i": [],
+      "o": []
+    },
+    "divergent_ev_type_per_ob_type": {
+      "i": [],
+      "o": []
+    },
+    "end_ev_type_per_ob_type": {
+      "i": [
+        "c",
+        "a",
+        "b"
+      ],
+      "o": [
+        "c"
+      ]
+    },
+    "ident": [
+      [
+        "o",
+        "i",
+        "b",
+        "c"
+      ],
+      [
+        "o",
+        "i",
+        "a",
+        "c"
+      ],
+      [
+        "o",
+        "i",
+        "c",
+        "b"
+      ],
+      [
+        "i",
+        "o",
+        "c",
+        "b"
+      ],
+      [
+        "i",
+        "o",
+        "b",
+        "a"
+      ],
+      [
+        "i",
+        "o",
+        "a",
+        "c"
+      ],
+      [
+        "o",
+        "i",
+        "b",
+        "a"
+      ],
+      [
+        "o",
+        "i",
+        "a",
+        "b"
+      ],
+      [
+        "i",
+        "o",
+        "a",
+        "b"
+      ],
+      [
+        "i",
+        "o",
+        "c",
+        "a"
+      ],
+      [
+        "i",
+        "o",
+        "b",
+        "c"
+      ],
+      [
+        "o",
+        "i",
+        "c",
+        "a"
+      ]
+    ],
+    "optional_ev_type_per_ob_type": {
+      "i": [
+        "c",
+        "b",
+        "a"
+      ],
+      "o": []
+    },
+    "related_ev_type_per_ob_type": {
+      "i": [
+        "a",
+        "b",
+        "c"
+      ],
+      "o": [
+        "c"
+      ]
+    },
+    "start_ev_type_per_ob_type": {
+      "i": [
+        "b",
+        "c",
+        "a"
+      ],
+      "o": [
+        "c"
+      ]
+    }
+  },
+  "tree": {
+    "convergent_ev_type_per_ob_type": {
+      "i": [],
+      "o": []
+    },
+    "deficient_ev_type_per_ob_type": {
+      "i": [],
+      "o": []
+    },
+    "directly_follows_ev_types_per_ob_type": {
+      "i": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "c"
+        ]
+      ],
+      "o": [
+        [
+          "b",
+          "c"
+        ],
+        [
+          "a",
+          "b"
+        ]
+      ]
+    },
+    "divergent_ev_type_per_ob_type": {
+      "i": [],
+      "o": []
+    },
+    "end_ev_type_per_ob_type": {
+      "i": [
+        "c"
+      ],
+      "o": [
+        "c"
+      ]
+    },
+    "ident": [
+      [
+        "o",
+        "i",
+        "c",
+        "b"
+      ],
+      [
+        "o",
+        "i",
+        "a",
+        "b"
+      ],
+      [
+        "o",
+        "i",
+        "b",
+        "a"
+      ],
+      [
+        "o",
+        "i",
+        "a",
+        "c"
+      ],
+      [
+        "o",
+        "i",
+        "b",
+        "c"
+      ],
+      [
+        "o",
+        "i",
+        "c",
+        "a"
+      ]
+    ],
+    "optional_ev_type_per_ob_type": {
+      "i": [],
+      "o": []
+    },
+    "related_ev_type_per_ob_type": {
+      "i": [
+        "b",
+        "c",
+        "a"
+      ],
+      "o": [
+        "b",
+        "c",
+        "a"
+      ]
+    },
+    "start_ev_type_per_ob_type": {
+      "i": [
+        "a"
+      ],
+      "o": [
+        "a"
+      ]
+    }
+  },
+  "tree_valid": true
+}
