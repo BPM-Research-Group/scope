@@ -138,8 +138,8 @@ const OcpnMinerNode = memo<NodeProps<MinerNode>>((node) => {
 
     const [forceRemine, setForceRemine] = useState(false);
 
-    const ocptAsset = useInputAsset(assets, 'ocptAsset');
-    const ocpfAsset = useInputAsset(assets, 'ocpfAsset');
+    const ocptAsset = useInputAsset(assets, 'ocptAsset', 'ocptFile');
+    const ocpfAsset = useInputAsset(assets, 'ocpfAsset', 'ocpfFile');
 
     const inputAsset = ocpfAsset || ocptAsset;
     const inputFileId = inputAsset?.id ?? null;
