@@ -1,6 +1,7 @@
 use crate::handlers::case_notion::{
     get_advanced_case_notion, get_case_ocel, get_connected_components_case_notion,
-    get_traditional_case_notion, post_generic_case_notion, post_measurement_weights_change
+    get_traditional_case_notion, post_generic_case_notion, post_measurement_weights_change,
+    post_bruteforce_case_notion
 };
 use axum::{
     Router,
@@ -21,4 +22,5 @@ pub fn router() -> Router {
         )
         .route("/case_ocel/{case_notion_file_id}", get(get_case_ocel))
         .route("/measurement_weights_change/{case_notion_file_id}", post(post_measurement_weights_change))
+        .route("/bruteforce/{file_id}", post(post_bruteforce_case_notion))
 }
