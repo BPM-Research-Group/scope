@@ -4,6 +4,7 @@ use process_mining::OCEL;
 use crate::core::case_notion::measures::{calculate_measures, weighted_total_score};
 use crate::models::ocel::{OCELType, OCELEvent};
 use std::collections::BTreeSet;
+use crate::core::case_notion::advanced::{ advanced_case_notion_type_level };
 
 pub fn collect_type_relations(
     ocel: &OCEL,
@@ -265,12 +266,13 @@ pub fn build_case_notion(
     (events, objects, e2o)
 }
 
+use serde_json::Value;
 pub fn brute_force_case_notion(
         ocel: &OCEL, 
         weights: &Vec<f64>
     ) -> (
         FxHashSet<(Vec<String>, Vec<String>, Vec<(String, String)>)>, 
-        Vec<CaseMeasure>
+        Vec<CaseMeasure>,
     ) {
     let OCEL {event_types: el_et, object_types: el_ot, events: el_e, objects: el_o} = &ocel;
 
@@ -329,4 +331,35 @@ pub fn brute_force_case_notion(
         }
         None => (FxHashSet::default(), Vec::new()),
     };
+}
+
+pub fn bruteforce_case_notion_type_level(
+    ocel: &OCEL,
+    graph_value: &Value,
+    case_notion: &FxHashSet<(Vec<String>, Vec<String>, Vec<(String, String)>)>,
+) -> Value {
+    let event_type_of: FxHashMap<&str, &str> = ocel
+        .events
+        .iter()
+        .map(|e| (e.id.as_str(), e.event_type.as_str()))
+        .collect();
+    let object_type_of: FxHashMap<&str, &str> = ocel
+        .objects
+        .iter()
+        .map(|o| (o.id.as_str(), o.object_type.as_str()))
+        .collect();
+
+    let mut selected_arcs: FxHashSet<(String, String)> = FxHashSet::default();
+    for (_events, _objects, e2o) in case_notion {
+        for (event_id, object_id) in e2o {
+            if let (Some(et), Some(ot)) = (
+                event_type_of.get(event_id.as_str()),
+                object_type_of.get(object_id.as_str()),
+            ) {
+                selected_arcs.insert((ot.to_string(), et.to_string()));
+            }
+        }
+    }
+
+    advanced_case_notion_type_level(graph_value, &selected_arcs)
 }

@@ -9,7 +9,7 @@ use crate::core::case_notion::measures::{calculate_measures, weighted_total_scor
 use crate::core::case_notion::traditional::{
     traditional_case_notion, traditional_case_notion_type_level,
 };
-use crate::core::case_notion::bruteforce::brute_force_case_notion;
+use crate::core::case_notion::bruteforce::{brute_force_case_notion, bruteforce_case_notion_type_level};
 use crate::models::case_notion::GenericCaseNotion;
 use crate::models::ocel::{OCEL, OCELEvent, OCELObject};
 use crate::traits::import_export::ImportableFromPath;
@@ -685,6 +685,10 @@ pub async fn post_bruteforce_case_notion(
     //Finding via Brute Force the best case_notion and measures 
     let (case_notion, measures) = brute_force_case_notion(&ocel, &payload);
 
+    //Get the return graph 
+    let graph_value = build_log_graph_type_level(&ocel);
+    let type_level_graph = bruteforce_case_notion_type_level(&ocel, &graph_value, &case_notion);
+
     //Preperatons for the response
     let cases: Vec<RawCaseNotionEntry> = case_notion.iter().cloned().collect();
 
@@ -710,7 +714,7 @@ pub async fn post_bruteforce_case_notion(
         source_ocel_file: file_id.clone(),  
         object_type: None,
         measures: measures, 
-        type_level_graph: None, //needs check #TODO
+        type_level_graph: Some(type_level_graph), //needs check #TODO
         export_id: None,   
         saved_as: None,
     };
