@@ -876,7 +876,7 @@ pub fn correctness_of_case_notion(
 }
 
 pub fn weighted_total_score(measures: &[CaseMeasure], weights: &[f64]) -> f64 {
-    if(measures.len() != weights.len()) {
+    if measures.len() != weights.len() {
         panic!("Measures and weights must have the same length: {} != {}", measures.len(), weights.len());
     }
     let total_weight: f64 = weights.iter().sum();

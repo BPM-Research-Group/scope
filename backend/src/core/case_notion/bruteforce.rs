@@ -2,7 +2,7 @@ use crate::core::case_notion::main::CaseMeasure;
 use rustc_hash::{FxHashMap, FxHashSet};
 use process_mining::OCEL;
 use crate::core::case_notion::measures::{calculate_measures, weighted_total_score};
-use crate::models::ocel::{OCELType, OCELEvent};
+use crate::models::ocel::OCELEvent;
 use std::collections::BTreeSet;
 use crate::core::case_notion::advanced::{ advanced_case_notion_type_level };
 
@@ -274,7 +274,6 @@ pub fn brute_force_case_notion(
         FxHashSet<(Vec<String>, Vec<String>, Vec<(String, String)>)>, 
         Vec<CaseMeasure>,
     ) {
-    let OCEL {event_types: el_et, object_types: el_ot, events: el_e, objects: el_o} = &ocel;
 
     //0. Make a list of all relations e2o and o2o //TODO this could be already be available du to the frontend graphic
     let (e2o_types, o2o_types) = collect_type_relations(ocel);

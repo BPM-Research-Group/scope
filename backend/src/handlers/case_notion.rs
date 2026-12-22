@@ -502,7 +502,7 @@ pub async fn get_traditional_case_notion(
 }
 
 pub async fn post_measurement_weights_change(
-    Path(file_id): Path<String>,
+    Path(_file_id): Path<String>,
     Json(payload): Json<WeightsChangedRequest>,
 ) -> (StatusCode, Json<ChangeWeightsResponse>){
     let mut updated_measurements = payload.measurements.clone();
