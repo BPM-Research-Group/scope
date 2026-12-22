@@ -5,6 +5,16 @@ use crate::core::case_notion::measures::{calculate_measures, weighted_total_scor
 use crate::models::ocel::OCELEvent;
 use std::collections::BTreeSet;
 use crate::core::case_notion::advanced::{ advanced_case_notion_type_level };
+use std::time::{Duration, Instant};
+use serde_json::Value;
+
+pub struct BruteForceResult {
+    pub case_notion: FxHashSet<(Vec<String>, Vec<String>, Vec<(String, String)>)>,
+    pub measures: Vec<CaseMeasure>,
+    pub checked: usize,   // type sets scored so far
+    pub total: usize,     // nr of all type sets
+    pub timed_out: bool,
+}
 
 pub fn collect_type_relations(
     ocel: &OCEL,
@@ -266,14 +276,12 @@ pub fn build_case_notion(
     (events, objects, e2o)
 }
 
-use serde_json::Value;
 pub fn brute_force_case_notion(
         ocel: &OCEL, 
-        weights: &Vec<f64>
-    ) -> (
-        FxHashSet<(Vec<String>, Vec<String>, Vec<(String, String)>)>, 
-        Vec<CaseMeasure>,
-    ) {
+        weights: &Vec<f64>,
+        time_limit: Option<Duration>, //no time possible
+    ) -> BruteForceResult{
+    let started = Instant::now(); //start timer
 
     //0. Make a list of all relations e2o and o2o //TODO this could be already be available du to the frontend graphic
     let (e2o_types, o2o_types) = collect_type_relations(ocel);
@@ -289,8 +297,19 @@ pub fn brute_force_case_notion(
     let total_events = ocel.events.len();
     let mut best: Option<(f64, FxHashSet<(Vec<String>, Vec<String>, Vec<(String, String)>)>, Vec<CaseMeasure>)> = None;
     let total_sets = type_sets.len();
+    let mut checked = 0usize;
+    let mut timed_out = false;
 
     for (i, type_set) in type_sets.iter().enumerate() {
+        if let Some(limit) = time_limit {
+            if started.elapsed() >= limit {
+                timed_out = true;
+                log::debug!("core, time limit reached after {}/{} sets", checked, total_sets);
+                break;
+            }
+        }
+        checked += 1;
+
         let mut case_notion = FxHashSet::default();
         case_notion.insert(build_case_notion(type_set, &index));
 
@@ -320,16 +339,14 @@ pub fn brute_force_case_notion(
 
     //4.Returns the highest
     return match best {
-            Some((score, case_notion, mut measures)) => {
-                measures.push(CaseMeasure {
-                name: "Total Score".to_string(),
-                value: score,
-            });
-            log::debug!("core, best total score: {}", score);
-            (case_notion, measures)
+        Some((score, case_notion, mut measures)) => {
+            measures.push(CaseMeasure { name: "Total Score".to_string(), value: score });
+            BruteForceResult { case_notion, measures, checked, total:total_sets, timed_out }
         }
-        None => (FxHashSet::default(), Vec::new()),
-    };
+        None => BruteForceResult {
+            case_notion: FxHashSet::default(), measures: Vec::new(), checked, total: total_sets, timed_out,
+        },
+    }
 }
 
 pub fn bruteforce_case_notion_type_level(

@@ -9,7 +9,7 @@ use crate::core::case_notion::measures::{calculate_measures, weighted_total_scor
 use crate::core::case_notion::traditional::{
     traditional_case_notion, traditional_case_notion_type_level,
 };
-use crate::core::case_notion::bruteforce::{brute_force_case_notion, bruteforce_case_notion_type_level};
+use crate::core::case_notion::bruteforce::{brute_force_case_notion, bruteforce_case_notion_type_level, BruteForceResult};
 use crate::models::case_notion::GenericCaseNotion;
 use crate::models::ocel::{OCEL, OCELEvent, OCELObject};
 use crate::traits::import_export::ImportableFromPath;
@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::fs;
 use uuid::Uuid;
+use std::time::Duration;
 
 type RawCaseNotionEntry = (Vec<String>, Vec<String>, Vec<(String, String)>);
 
@@ -49,6 +50,12 @@ struct CaseNotionResponse {
     export_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     saved_as: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timed_out: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checked_cases: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total_cases: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -374,6 +381,9 @@ pub async fn get_advanced_case_notion(
         type_level_graph: Some(type_level_graph),
         export_id: None,
         saved_as: None,
+        timed_out: None,
+        checked_cases: None,
+        total_cases: None,
     };
 
     (StatusCode::OK, Json(payload)).into_response()
@@ -434,6 +444,9 @@ pub async fn get_connected_components_case_notion(
         type_level_graph: Some(type_level_graph),
         export_id: None,
         saved_as: None,
+        timed_out: None,
+        checked_cases: None,
+        total_cases: None,
     };
 
     (StatusCode::OK, Json(payload)).into_response()
@@ -573,6 +586,9 @@ pub async fn post_generic_case_notion(
         type_level_graph: None,
         export_id: None,
         saved_as: None,
+        timed_out: None,
+        checked_cases: None,
+        total_cases: None,
     };
 
     Ok(axum::Json(response))
@@ -673,8 +689,14 @@ pub async fn get_case_ocel(Path(case_notion_file_id): Path<String>) -> impl Into
         .into_response()
 }
 
+#[derive(Deserialize)]
+pub struct BruteForceParams {
+    pub timeout_secs: Option<u64>,
+}
+
 pub async fn post_bruteforce_case_notion(
     Path(file_id): Path<String>,
+    Query(params): Query<BruteForceParams>,
     Json(payload): Json<Vec<f64>>,
 ) -> impl IntoResponse {
     //Getting the ocel
@@ -682,8 +704,20 @@ pub async fn post_bruteforce_case_notion(
         Ok(ocel) => ocel,
         Err((status, message)) => return (status, message).into_response(),
     };
+
+    let ocel = std::sync::Arc::new(ocel);
+
     //Finding via Brute Force the best case_notion and measures 
-    let (case_notion, measures) = brute_force_case_notion(&ocel, &payload);
+    let limit = params.timeout_secs.map(Duration::from_secs);
+    let ocel_for_search = ocel.clone();
+    let result = match tokio::task::spawn_blocking(move || {
+        brute_force_case_notion(&ocel_for_search, &payload, limit)
+    }).await {
+        Ok(r) => r,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+
+    let BruteForceResult { case_notion, measures, checked, total, timed_out } = result;
 
     //Get the return graph 
     let graph_value = build_log_graph_type_level(&ocel);
@@ -717,6 +751,9 @@ pub async fn post_bruteforce_case_notion(
         type_level_graph: Some(type_level_graph), //needs check #TODO
         export_id: None,   
         saved_as: None,
+        timed_out: Some(timed_out),
+        checked_cases: Some(checked),
+        total_cases: Some(total),
     };
 
     (StatusCode::OK, Json(response)).into_response()
