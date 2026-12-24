@@ -9,6 +9,7 @@ use crate::core::case_notion::measures::{calculate_measures, weighted_total_scor
 use crate::core::case_notion::traditional::{
     traditional_case_notion, traditional_case_notion_type_level,
 };
+use crate::core::case_notion::bruteforce::{brute_force_case_notion, bruteforce_case_notion_type_level, BruteForceResult};
 use crate::models::case_notion::GenericCaseNotion;
 use crate::models::ocel::{OCEL, OCELEvent, OCELObject};
 use crate::traits::import_export::ImportableFromPath;
@@ -25,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::fs;
 use uuid::Uuid;
+use std::time::Duration;
 
 type RawCaseNotionEntry = (Vec<String>, Vec<String>, Vec<(String, String)>);
 
@@ -48,6 +50,12 @@ struct CaseNotionResponse {
     export_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     saved_as: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timed_out: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checked_cases: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total_cases: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -254,6 +262,7 @@ enum CaseKind {
     ConnectedComponents,
     Traditional,
     Generic,
+    BruteForce,
 }
 
 impl CaseKind {
@@ -263,6 +272,7 @@ impl CaseKind {
             CaseKind::ConnectedComponents => "Connected Components Case Notion",
             CaseKind::Traditional => "Traditional Case Notion",
             CaseKind::Generic => "Generic Case Notion",
+            CaseKind::BruteForce => "Brute Force Case Notion",
         }
     }
 
@@ -272,6 +282,7 @@ impl CaseKind {
             "Connected Components Case Notion" => Some(CaseKind::ConnectedComponents),
             "Traditional Case Notion" => Some(CaseKind::Traditional),
             "Generic Case Notion" => Some(CaseKind::Generic),
+            "Brute Force Case Notion" => Some(CaseKind::BruteForce),
             _ => None,
         }
     }
@@ -302,6 +313,9 @@ fn not_found_response(kind: CaseKind, selection: &ObjectTypeSelection) -> (Statu
         ),
         CaseKind::Generic => {
             unreachable!("not_found_response should not be called for generic case notion")
+        }
+        CaseKind::BruteForce => {
+            unreachable!("not_found_response should not be called for brute force case notion")
         }
     };
 
@@ -367,6 +381,9 @@ pub async fn get_advanced_case_notion(
         type_level_graph: Some(type_level_graph),
         export_id: None,
         saved_as: None,
+        timed_out: None,
+        checked_cases: None,
+        total_cases: None,
     };
 
     (StatusCode::OK, Json(payload)).into_response()
@@ -384,7 +401,7 @@ pub async fn get_connected_components_case_notion(
     };
 
     let context = CaseNotionContext::new(&ocel);
-
+    
     let case_notion = connected_components_notion(
         context.cleaned_event_identifiers().clone(),
         context.object_identifiers().clone(),
@@ -427,6 +444,9 @@ pub async fn get_connected_components_case_notion(
         type_level_graph: Some(type_level_graph),
         export_id: None,
         saved_as: None,
+        timed_out: None,
+        checked_cases: None,
+        total_cases: None,
     };
 
     (StatusCode::OK, Json(payload)).into_response()
@@ -442,7 +462,7 @@ pub async fn get_traditional_case_notion(
         Ok(ocel) => ocel,
         Err((status, message)) => return (status, message).into_response(),
     };
-
+    
     let context = CaseNotionContext::new(&ocel);
 
     let evaluation = match &selection {
@@ -495,7 +515,7 @@ pub async fn get_traditional_case_notion(
 }
 
 pub async fn post_measurement_weights_change(
-    Path(file_id): Path<String>,
+    Path(_file_id): Path<String>,
     Json(payload): Json<WeightsChangedRequest>,
 ) -> (StatusCode, Json<ChangeWeightsResponse>){
     let mut updated_measurements = payload.measurements.clone();
@@ -526,13 +546,9 @@ pub async fn post_generic_case_notion(
     Query(query): Query<CaseNotionQuery>,
     Json(payload): Json<GenericCaseNotion>,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
-    log::debug!("Received GenericCaseNotion for file_id: {}", file_id);
-    log::debug!("Payload: {:?}", payload);
     let ocel = OCEL::import_from_path(&file_id).await?;
 
     let case_notion = generic_case_notion(&ocel, &payload);
-
-    log::debug!("case_notion: {:?}", case_notion);
 
     let context = CaseNotionContext::new(&ocel);
     let measures = calculate_measures(
@@ -545,8 +561,6 @@ pub async fn post_generic_case_notion(
         context.event_lookup_ref(),
     );
     let evaluation = CaseNotionEvaluation::new(None, measures, case_notion);
-
-    log::debug!("measures: {:?}", &evaluation.measures);
 
     let cases: Vec<RawCaseNotionEntry> = evaluation.case_notion.iter().cloned().collect();
     let case_notion_file_id = match persist_case_notion(
@@ -572,6 +586,9 @@ pub async fn post_generic_case_notion(
         type_level_graph: None,
         export_id: None,
         saved_as: None,
+        timed_out: None,
+        checked_cases: None,
+        total_cases: None,
     };
 
     Ok(axum::Json(response))
@@ -642,7 +659,7 @@ pub async fn get_case_ocel(Path(case_notion_file_id): Path<String>) -> impl Into
         .collect();
     let object_type = match case_kind {
         CaseKind::Advanced | CaseKind::Traditional => persisted_object_type,
-        CaseKind::ConnectedComponents | CaseKind::Generic => None,
+        CaseKind::ConnectedComponents | CaseKind::Generic | CaseKind::BruteForce => None,
     };
 
     let case_notion_type_label = match (&case_kind, object_type.as_ref()) {
@@ -670,4 +687,74 @@ pub async fn get_case_ocel(Path(case_notion_file_id): Path<String>) -> impl Into
         Json(json!({ "case_ocels_file_id": case_ocels_file_id })),
     )
         .into_response()
+}
+
+#[derive(Deserialize)]
+pub struct BruteForceParams {
+    pub timeout_secs: Option<u64>,
+}
+
+pub async fn post_bruteforce_case_notion(
+    Path(file_id): Path<String>,
+    Query(params): Query<BruteForceParams>,
+    Json(payload): Json<Vec<f64>>,
+) -> impl IntoResponse {
+    //Getting the ocel
+    let ocel = match OCEL::import_from_path(&file_id).await {
+        Ok(ocel) => ocel,
+        Err((status, message)) => return (status, message).into_response(),
+    };
+
+    let ocel = std::sync::Arc::new(ocel);
+
+    //Finding via Brute Force the best case_notion and measures 
+    let limit = params.timeout_secs.map(Duration::from_secs);
+    let ocel_for_search = ocel.clone();
+    let result = match tokio::task::spawn_blocking(move || {
+        brute_force_case_notion(&ocel_for_search, &payload, limit)
+    }).await {
+        Ok(r) => r,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+
+    let BruteForceResult { case_notion, measures, checked, total, timed_out } = result;
+
+    //Get the return graph 
+    let graph_value = build_log_graph_type_level(&ocel);
+    let type_level_graph = bruteforce_case_notion_type_level(&ocel, &graph_value, &case_notion);
+
+    //Preperatons for the response
+    let cases: Vec<RawCaseNotionEntry> = case_notion.iter().cloned().collect();
+
+    let requested_case_notion_file_id = file_id.clone();
+    
+    //Saving the case notion file in the backend
+    let case_notion_file_id = match persist_case_notion(
+        &cases,
+        &file_id,
+        CaseKind::BruteForce,
+        None,
+        Some(requested_case_notion_file_id.as_str()),
+    ).await
+    {
+        Ok(file_id) => file_id,
+        Err(response) => return response.into_response(),
+    };
+
+    let response = CaseNotionResponse {
+        case_notion: CaseKind::BruteForce.label(),
+        origin_file_id_ocel: file_id.clone(),  
+        case_notion_file_id: case_notion_file_id,
+        source_ocel_file: file_id.clone(),  
+        object_type: None,
+        measures: measures, 
+        type_level_graph: Some(type_level_graph), //needs check #TODO
+        export_id: None,   
+        saved_as: None,
+        timed_out: Some(timed_out),
+        checked_cases: Some(checked),
+        total_cases: Some(total),
+    };
+
+    (StatusCode::OK, Json(response)).into_response()
 }
